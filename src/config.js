@@ -96,8 +96,18 @@ export const config = {
   // Global fish settings; per-species looks and motion live in fish/species.js.
   fish: {
     wallMargin: 0.25, // open water keeps this far from glass, sand and surface
-    idleSpeed: [0.15, 0.55], // Phase 2 fish hover in place at these (normalized) speeds
-    speedScale: 1, // debug: scales every fish's speed, to see the wag follow it
+  },
+
+  // Simulation settings shared by all species; flocking personality per
+  // species lives in fish/species.js (boids).
+  sim: {
+    timeScale: 1, // 0 pauses the fish
+    avoidDistance: 0.9, // start steering away this far from glass, sand, surface and rocks
+    lookAhead: 0.7, // seconds ahead a fish checks where it's heading
+    avoidWeight: 1.2, // avoidance strength, in units of the species' max force
+    fieldOfView: 300, // degrees; neighbors in the blind spot behind are ignored
+    levelOut: 1.2, // pull towards swimming level
+    depthPull: 0.6, // pull back into the species' preferred depth band
   },
 
   surroundings: {

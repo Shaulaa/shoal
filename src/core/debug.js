@@ -1,4 +1,5 @@
 import GUI from 'lil-gui';
+import { Box3, Box3Helper, Group, Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three';
 // stats.js, as shipped with three (same mrdoob library, ES module build).
 import Stats from 'three/addons/libs/stats.module.js';
 
@@ -131,7 +132,7 @@ export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, confi
   sceneFolder.add(config.sand, 'grain', 0, 0.5, 0.01).name('sand grain').onChange(apply.sand);
   sceneFolder.close();
 
-  addFishFolder(gui, fish, config);
+  addFishFolder(gui, fish, config, scene);
 
   // Handle for poking at the scene from the browser console (debug mode only).
   window.shoal = { renderer, scene, cameraRig, tank, fish, config };
@@ -139,23 +140,35 @@ export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, confi
   return { gui, stats };
 }
 
-/** Fish folder: global speed test, then one subfolder per species. */
-function addFishFolder(gui, fish, config) {
-  const folder = gui.addFolder('Fish');
-  folder.add(config.fish, 'speedScale', 0, 3, 0.05).name('speed scale (test)');
+/** Simulation folder (shared boids settings, helpers) and one folder per species. */
+function addFishFolder(gui, fish, config, scene) {
+  const sim = gui.addFolder('Simulation');
+  sim.add(config.sim, 'timeScale', 0, 3, 0.05).name('time scale (0 = pause)');
+  sim.add(config.sim, 'avoidDistance', 0.1, 3, 0.05).name('avoid distance');
+  sim.add(config.sim, 'lookAhead', 0, 2, 0.05).name('look ahead (s)');
+  sim.add(config.sim, 'avoidWeight', 0, 4, 0.05).name('avoid strength');
+  sim.add(config.sim, 'fieldOfView', 90, 360, 5).name('field of view°');
+  sim.add(config.sim, 'levelOut', 0, 5, 0.05).name('level out');
+  sim.add(config.sim, 'depthPull', 0, 3, 0.05).name('depth pull');
+
+  const helpers = createSimHelpers(fish.space);
+  scene.add(helpers.group);
+  sim.add(helpers.obstacles, 'visible').name('show obstacles');
+  sim.add(helpers.bounds, 'visible').name('show swim bounds');
 
   const totals = { visible: 0 };
   const recount = () => {
     totals.visible = fish.schools.reduce((sum, school) => sum + school.mesh.count, 0);
   };
   recount();
-  folder.add(totals, 'visible').name('fish shown').listen().disable();
+  sim.add(totals, 'visible').name('fish shown').listen().disable();
+  sim.close();
 
   for (const school of fish.schools) {
     const { species } = school;
-    const sub = folder.addFolder(species.name);
+    const folder = gui.addFolder(species.name);
     const shown = { count: school.count };
-    sub
+    folder
       .add(shown, 'count', 0, school.count, 1)
       .name('shown')
       .onChange((n) => {
@@ -163,18 +176,66 @@ function addFishFolder(gui, fish, config) {
         recount();
       });
 
+    // Boids params are read every frame, so no apply step is needed.
+    const b = species.boids;
+    const boids = folder.addFolder('Boids');
+    boids.add(b, 'cruiseSpeed', 0.05, 3, 0.05).name('cruise speed');
+    boids.add(b, 'minSpeed', 0, 2, 0.05).name('min speed');
+    boids.add(b, 'maxSpeed', 0.1, 5, 0.05).name('max speed');
+    boids.add(b, 'maxForce', 0.1, 8, 0.1).name('max force');
+    boids.add(b, 'turnRate', 10, 720, 5).name('turn rate°/s');
+    boids.add(b, 'perception', 0.1, 4, 0.05);
+    boids.add(b, 'separation', 0, 2, 0.01).name('personal space');
+    boids.add(b, 'separationWeight', 0, 6, 0.05).name('separation');
+    boids.add(b, 'alignmentWeight', 0, 6, 0.05).name('alignment');
+    boids.add(b, 'cohesionWeight', 0, 6, 0.05).name('cohesion');
+    boids.add(b, 'wanderWeight', 0, 3, 0.05).name('wander');
+    boids.add(b.depth, '0', 0, 1, 0.01).name('depth band low');
+    boids.add(b.depth, '1', 0, 1, 0.01).name('depth band high');
+    boids.add(b, 'bankFactor', 0, 1, 0.01).name('bank factor');
+    boids.add(b, 'maxBank', 0, 80, 1).name('max bank°');
+    boids.add(b, 'maxPitch', 0, 80, 1).name('max pitch°');
+
     const apply = () => school.applySettings();
-    sub.add(species.swim, 'amplitude', 0, 0.3, 0.005).name('wag amplitude').onChange(apply);
-    sub.add(species.swim, 'waveNumber', 0, 12, 0.1).name('wave number').onChange(apply);
-    sub.add(species.swim, 'stiffness', 0.5, 5, 0.05).onChange(apply);
-    sub.add(species.swim, 'baseFrequency', 0, 25, 0.5).name('wag rate (hover)');
-    sub.add(species.swim, 'speedFrequency', 0, 25, 0.5).name('wag rate (+speed)');
+    const look = folder.addFolder('Swim & look');
+    look.add(species.swim, 'amplitude', 0, 0.3, 0.005).name('wag amplitude').onChange(apply);
+    look.add(species.swim, 'waveNumber', 0, 12, 0.1).name('wave number').onChange(apply);
+    look.add(species.swim, 'stiffness', 0.5, 5, 0.05).onChange(apply);
+    look.add(species.swim, 'baseFrequency', 0, 25, 0.5).name('wag rate (hover)');
+    look.add(species.swim, 'speedFrequency', 0, 25, 0.5).name('wag rate (+speed)');
     for (const key of ['back', 'belly', 'accent', 'accent2', 'fin', 'finTip', 'iris']) {
-      sub.addColor(species.look, key).onChange(apply);
+      look.addColor(species.look, key).onChange(apply);
     }
-    sub.add(species.look, 'glow', 0, 3, 0.05).onChange(apply);
-    sub.add(species.look, 'roughness', 0, 1, 0.01).onChange(apply);
-    sub.close();
+    look.add(species.look, 'glow', 0, 3, 0.05).onChange(apply);
+    look.add(species.look, 'roughness', 0, 1, 0.01).onChange(apply);
+    look.close();
+    folder.close();
   }
-  folder.close();
+}
+
+/** Wireframes of the obstacle spheres and the swim box, hidden by default. */
+function createSimHelpers(space) {
+  const group = new Group();
+  group.name = 'sim-helpers';
+
+  const obstacles = new Group();
+  const sphere = new SphereGeometry(1, 16, 10);
+  const wire = new MeshBasicMaterial({ color: '#ff7a59', wireframe: true, transparent: true, opacity: 0.5 });
+  for (const o of space.obstacles) {
+    const mesh = new Mesh(sphere, wire);
+    mesh.position.copy(o.center);
+    mesh.scale.setScalar(o.radius);
+    obstacles.add(mesh);
+  }
+  obstacles.visible = false;
+
+  const box = new Box3(
+    new Vector3(space.minX, space.minY, space.minZ),
+    new Vector3(space.maxX, space.maxY, space.maxZ),
+  );
+  const bounds = new Box3Helper(box, '#7fe0ff');
+  bounds.visible = false;
+
+  group.add(obstacles, bounds);
+  return { group, obstacles, bounds };
 }

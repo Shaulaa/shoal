@@ -57,3 +57,32 @@ Same laptop as Phase 0 (AMD Radeon integrated, DPR 1). Phone numbers are viewpor
 | 390×844 (emulated) | 60 (vsync) | 17.2 ms | 1.6 ms | < 0.1 ms |
 
 Same laptop as before. 300 fish cost ~1.1 ms of GPU time at 1080p over the empty tank.
+
+## Phase 3: Boids (done, 2026-12-01)
+
+- Separation (across all species), alignment and cohesion (same species), with a blind spot behind each fish
+- Avoidance of glass, sand, surface and rocks: steering on the predicted position, sliding sideways around rocks, on its own force budget above flocking
+- Hard constraints after integration, so no fish can leave the water or enter a rock whatever the steering does
+- Spatial grid rebuilt per frame with a counting sort (no allocations); queries cover only the cells a species' perception reaches
+- Speed limits, turn-rate limit, pitch limit; fish face their motion and bank into turns
+- One shared state (structure of arrays) for all fish; schools render from views of it
+- Per-species boids parameters in `src/fish/species.js`; all of them, plus shared sim settings, editable in `?debug`
+- Sand height cached as a height field (bilinear), so hundreds of fish can query it every frame
+
+**Checks** (in the browser, simulating directly):
+
+- 5 simulated minutes, 300 fish: 0 boundary violations (glass, sand, surface, rocks); fish within 2 cm of a hard limit 0.02% of the time
+- Facing differs from motion by > 5° in 0.004% of samples (only during wall clamps; corrected within frames)
+- Bank in the instance matrices matches the simulated bank exactly; 80 of 81 banked fish lean into their turn
+- Polarization (1 = all heading the same way), median over 3 minutes: Neon Dart 0.86–0.95, Ember Barb 0.78–0.88, Moon Disc ~0.3 (varies run to run)
+- Neon Dart and Ember Barb schools visit all 12 regions of the tank (6 slices × front/back) within 3 minutes
+
+**FPS** (300 fish simulated and rendered, 6 s sample):
+
+| Viewport | Avg FPS | p95 frame | GPU time (median) | Simulation (CPU, median) |
+| --- | --- | --- | --- | --- |
+| 1920×1080 | 60 (vsync) | 17.2 ms | 6.1 ms | 1.5 ms |
+| 1280×720 | 60 (vsync) | 16.9 ms | 3.7 ms | 1.3 ms |
+| 390×844 (emulated) | 60 (vsync) | 17.0 ms | 2.0 ms | 1.4 ms |
+
+Boids alone: ~0.9 ms per step; most of it is the dense Neon Dart school's neighbor loop.

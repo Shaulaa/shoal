@@ -1,12 +1,15 @@
 import { Group } from 'three';
 
+import { createBoids } from '../sim/boids.js';
 import { createSwimSpace } from '../sim/space.js';
 import { createStream } from '../utils/random.js';
 import { createSchool } from './school.js';
 import { species as allSpecies } from './species.js';
+import { createFishState, sliceFishState } from './state.js';
 
 /**
- * Every fish in the tank, one school (InstancedMesh) per species.
+ * Every fish in the tank: one school (InstancedMesh) per species, all backed
+ * by one shared state that the boids simulate in a single pass.
  *
  * @param {{
  *   config: typeof import('../config.js').config,
@@ -22,16 +25,25 @@ export function createFish({ config, bounds, tank }) {
     margin: config.fish.wallMargin,
   });
 
-  const schools = allSpecies.map((species, index) =>
-    createSchool({
+  const capacity = allSpecies.reduce((sum, s) => sum + s.count, 0);
+  const state = createFishState(capacity);
+
+  let offset = 0;
+  const schools = allSpecies.map((species, index) => {
+    const school = createSchool({
       species,
+      speciesIndex: index,
+      state: sliceFishState(state, offset, species.count),
       space,
       water: tank.water,
       // Salts from 100 up, clear of the tank's own streams.
       random: createStream(config.tank.seed, 100 + index),
-      settings: config.fish,
-    }),
-  );
+    });
+    offset += species.count;
+    return school;
+  });
+
+  const boids = createBoids({ state, schools, space, settings: config.sim });
 
   const group = new Group();
   group.name = 'fish';
@@ -41,9 +53,13 @@ export function createFish({ config, bounds, tank }) {
     group,
     schools,
     space,
-    /** @param {number} dt */
+    state,
+    boids,
+    /** @param {number} dt seconds */
     update(dt) {
-      for (const school of schools) school.update(dt);
+      const simDt = dt * config.sim.timeScale;
+      boids.update(simDt);
+      for (const school of schools) school.update(simDt);
     },
   };
 }

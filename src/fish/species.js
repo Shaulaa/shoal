@@ -1,7 +1,6 @@
 /**
  * Species data: everything that makes one kind of fish look and move unlike
  * another lives here (PRD §7: tweakable values stay out of the code).
- * Boids parameters join each entry in Phase 3.
  *
  * Shape values are relative to the fish's total length (nose to tail tip = 1).
  * `size` is that total length in world units (1 ≈ 10 cm).
@@ -23,6 +22,7 @@
  * @property {object} shape
  * @property {object} look
  * @property {object} swim
+ * @property {object} boids  flocking personality (see sim/boids.js)
  * @property {{ groups: number, radius: number }} spawn  initial clusters (0 = scattered)
  */
 
@@ -73,6 +73,24 @@ export const species = [
       pectoralFlap: 0.025,
     },
     variation: { hue: 0.02, lightness: 0.12 },
+    // Tight, synchronized school high in the water; quick and twitchy.
+    boids: {
+      cruiseSpeed: 0.9, // world units per second (1 ≈ 10 cm)
+      minSpeed: 0.3,
+      maxSpeed: 2.2,
+      maxForce: 3, // steering acceleration budget
+      turnRate: 240, // degrees per second
+      perception: 1.0, // how far a fish sees its neighbors
+      separation: 0.28, // personal space
+      separationWeight: 2.5,
+      alignmentWeight: 1.25,
+      cohesionWeight: 1.2,
+      wanderWeight: 0.45,
+      depth: [0.45, 0.85], // preferred band, 0 = sand … 1 = surface
+      bankFactor: 0.15, // roll per unit of yaw rate
+      maxBank: 35, // degrees
+      maxPitch: 30, // degrees
+    },
     spawn: { groups: 3, radius: 1.0 },
   },
   {
@@ -120,6 +138,24 @@ export const species = [
       pectoralFlap: 0.03,
     },
     variation: { hue: 0.025, lightness: 0.14 },
+    // Looser groups in mid-water, steady swimmers.
+    boids: {
+      cruiseSpeed: 0.75,
+      minSpeed: 0.25,
+      maxSpeed: 1.8,
+      maxForce: 2.4,
+      turnRate: 200,
+      perception: 1.3,
+      separation: 0.5,
+      separationWeight: 2.2,
+      alignmentWeight: 1.1,
+      cohesionWeight: 0.8,
+      wanderWeight: 0.4,
+      depth: [0.25, 0.65],
+      bankFactor: 0.2,
+      maxBank: 35,
+      maxPitch: 30,
+    },
     spawn: { groups: 3, radius: 1.5 },
   },
   {
@@ -168,6 +204,24 @@ export const species = [
       pectoralFlap: 0.02,
     },
     variation: { hue: 0.03, lightness: 0.1 },
+    // Slow and stately, barely schooling, wide lazy turns low in the tank.
+    boids: {
+      cruiseSpeed: 0.4,
+      minSpeed: 0.12,
+      maxSpeed: 1.0,
+      maxForce: 1.2,
+      turnRate: 90,
+      perception: 1.8,
+      separation: 1.0,
+      separationWeight: 2,
+      alignmentWeight: 0.5,
+      cohesionWeight: 0.25,
+      wanderWeight: 0.6,
+      depth: [0.15, 0.6],
+      bankFactor: 0.35,
+      maxBank: 25,
+      maxPitch: 20,
+    },
     spawn: { groups: 0, radius: 0 },
   },
 ];

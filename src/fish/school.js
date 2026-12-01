@@ -1,40 +1,31 @@
-import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, MathUtils, Matrix4, Vector3 } from 'three';
+import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, MathUtils, Vector3 } from 'three';
 
 import { createFishGeometry } from './geometry.js';
 import { createFishMaterial } from './material.js';
 
 const TWO_PI = Math.PI * 2;
-const WORLD_UP = new Vector3(0, 1, 0);
-const _matrix = new Matrix4();
-const _forward = new Vector3();
-const _right = new Vector3();
-const _up = new Vector3();
 const _point = new Vector3();
 
 /**
- * All fish of one species: a single InstancedMesh plus flat per-fish state
- * arrays (position, heading, size, speed, wag phase) that the simulation
- * will drive from Phase 3 on.
+ * All fish of one species: a single InstancedMesh drawn from a slice of the
+ * shared fish state. The boids move the fish; the school turns that state
+ * into instance matrices and tail-beat data every frame.
  *
  * @param {{
  *   species: import('./species.js').Species,
+ *   speciesIndex: number,
+ *   state: ReturnType<typeof import('./state.js').sliceFishState>,
  *   space: ReturnType<typeof import('../sim/space.js').createSwimSpace>,
  *   water: ReturnType<typeof import('../tank/water.js').createWater>,
  *   random: ReturnType<typeof import('../utils/random.js').createRandom>,
- *   settings: typeof import('../config.js').config.fish,
  * }} deps
  */
-export function createSchool({ species, space, water, random, settings }) {
-  const count = species.count;
+export function createSchool({ species, speciesIndex, state, space, water, random }) {
+  const { count, offset } = state;
+  const { position, velocity, forward, size, speed, phase, bank, cruise, wander } = state;
   const model = createFishGeometry(species.shape);
   const { material, applySettings } = createFishMaterial({ species, model, water });
   const { geometry } = model;
-
-  const position = new Float32Array(count * 3);
-  const heading = new Float32Array(count * 3); // unit forward vector
-  const size = new Float32Array(count);
-  const speed = new Float32Array(count); // 0 (hovering) … 1 (species top speed)
-  const phase = new Float32Array(count);
 
   // x: wag phase, y: wag intensity. Rewritten every frame.
   const swim = new InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(DynamicDrawUsage);
@@ -46,7 +37,8 @@ export function createSchool({ species, space, water, random, settings }) {
   const mesh = new InstancedMesh(geometry, material, count);
   mesh.name = `school-${species.id}`;
   mesh.receiveShadow = true;
-  // Fish will roam the whole tank; per-instance culling isn't worth the bookkeeping.
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  // Fish roam the whole tank; per-instance culling isn't worth the bookkeeping.
   mesh.frustumCulled = false;
 
   // --- Initial placement: loose clusters for schooling species ---------------
@@ -90,15 +82,23 @@ export function createSchool({ species, space, water, random, settings }) {
     if (!placed && !space.randomPoint(random, clearance, _point)) {
       _point.copy(space.center); // last resort; practically unreachable in an open tank
     }
-
     _point.toArray(position, i * 3);
-    const pitch = random.spread(0.12);
-    heading[i * 3] = Math.sin(yaw) * Math.cos(pitch);
-    heading[i * 3 + 1] = Math.sin(pitch);
-    heading[i * 3 + 2] = Math.cos(yaw) * Math.cos(pitch);
 
-    speed[i] = random.range(settings.idleSpeed[0], settings.idleSpeed[1]);
+    const pitch = random.spread(0.12);
+    const fx = Math.sin(yaw) * Math.cos(pitch);
+    const fy = Math.sin(pitch);
+    const fz = Math.cos(yaw) * Math.cos(pitch);
+    forward.set([fx, fy, fz], i * 3);
+
+    // Personal cruise speed: fish in a school aren't clones.
+    cruise[i] = random.range(0.88, 1.12);
+    const v = species.boids.cruiseSpeed * cruise[i];
+    velocity.set([fx * v, fy * v, fz * v], i * 3);
+    speed[i] = v / species.boids.maxSpeed;
     phase[i] = random.range(0, TWO_PI);
+    wander.set([random.spread(1), random.spread(0.5)], i * 2);
+    bank[i] = 0;
+    state.species[i] = speciesIndex;
 
     variant.setXYZW(
       i,
@@ -109,16 +109,46 @@ export function createSchool({ species, space, water, random, settings }) {
     );
   }
 
-  /** Rebuilds instance matrices from position/heading/size. */
+  /**
+   * Writes instance matrices straight into the buffer (column-major):
+   * axes from forward + world up, rolled by the bank angle, scaled by size.
+   */
   function syncMatrices() {
-    for (let i = 0; i < count; i++) {
-      _forward.fromArray(heading, i * 3);
-      _right.crossVectors(WORLD_UP, _forward).normalize();
-      _up.crossVectors(_forward, _right);
+    const m = mesh.instanceMatrix.array;
+    for (let i = 0; i < mesh.count; i++) {
+      const p = i * 3;
+      const fx = forward[p];
+      const fy = forward[p + 1];
+      const fz = forward[p + 2];
+      // right = up × forward, flattened (forward is never vertical: pitch is limited)
+      const rLen = Math.hypot(fz, fx) || 1;
+      const r0x = fz / rLen;
+      const r0z = -fx / rLen;
+      // up = forward × right
+      const u0x = fy * r0z;
+      const u0y = fz * r0x - fx * r0z;
+      const u0z = -fy * r0x;
+      // Roll about forward: positive bank lowers the right side.
+      const c = Math.cos(bank[i]);
+      const sn = Math.sin(bank[i]);
       const s = size[i];
-      _matrix.makeBasis(_right.multiplyScalar(s), _up.multiplyScalar(s), _forward.multiplyScalar(s));
-      _matrix.setPosition(position[i * 3], position[i * 3 + 1], position[i * 3 + 2]);
-      mesh.setMatrixAt(i, _matrix);
+      const o = i * 16;
+      m[o] = (r0x * c - u0x * sn) * s;
+      m[o + 1] = -u0y * sn * s;
+      m[o + 2] = (r0z * c - u0z * sn) * s;
+      m[o + 3] = 0;
+      m[o + 4] = (u0x * c + r0x * sn) * s;
+      m[o + 5] = u0y * c * s;
+      m[o + 6] = (u0z * c + r0z * sn) * s;
+      m[o + 7] = 0;
+      m[o + 8] = fx * s;
+      m[o + 9] = fy * s;
+      m[o + 10] = fz * s;
+      m[o + 11] = 0;
+      m[o + 12] = position[p];
+      m[o + 13] = position[p + 1];
+      m[o + 14] = position[p + 2];
+      m[o + 15] = 1;
     }
     mesh.instanceMatrix.needsUpdate = true;
   }
@@ -128,26 +158,27 @@ export function createSchool({ species, space, water, random, settings }) {
   return {
     species,
     mesh,
+    offset,
     count,
-    state: { position, heading, size, speed, phase },
+    state,
     applySettings,
 
-    /** @param {number} dt seconds */
+    /** Tail beat from current speed, then instance matrices. @param {number} dt seconds */
     update(dt) {
       const { baseFrequency, speedFrequency } = species.swim;
-      const speedScale = settings.speedScale;
       const data = swim.array;
       for (let i = 0; i < count; i++) {
-        const v = MathUtils.clamp(speed[i] * speedScale, 0, 1.5);
+        const v = MathUtils.clamp(speed[i], 0, 1.5);
         // Integrate the phase so changing speed changes the beat smoothly.
         phase[i] = (phase[i] + (baseFrequency + speedFrequency * v) * dt) % TWO_PI;
         data[i * 2] = phase[i];
         data[i * 2 + 1] = 0.45 + 0.55 * v; // faster fish sweep wider
       }
       swim.needsUpdate = true;
+      syncMatrices();
     },
 
-    /** Shows only the first `n` fish (debug: FPS at different counts). */
+    /** Draws only the first `n` fish (debug: FPS at different counts). */
     setVisibleCount(n) {
       mesh.count = MathUtils.clamp(Math.round(n), 0, count);
     },

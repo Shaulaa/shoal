@@ -67,6 +67,101 @@ body {
   color: var(--ink-muted);
 }
 
+/* --- Fish card: shown while the camera follows a fish ------------------- */
+.fish-card {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  margin-inline: auto;
+  width: min(360px, calc(100vw - 32px));
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 10px 14px 18px;
+  border: 1px solid rgb(143 185 193 / 0.18);
+  border-radius: 16px;
+  background: rgb(6 20 26 / 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+}
+
+.fish-card[hidden] {
+  display: none;
+}
+
+.fish-card__swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  /* JS sets `color` to the species accent; the glow follows it. */
+  background: currentColor;
+  box-shadow: 0 0 12px currentColor;
+}
+
+.fish-card__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.fish-card__text p {
+  margin: 0;
+}
+
+.fish-card__species {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.fish-card__name {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.fish-card__blurb {
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.fish-card__close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fish-card__close:hover {
+  color: var(--ink);
+  background: rgb(143 185 193 / 0.12);
+}
+
+.fish-card__close:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* stats.js positions itself top-left; keep it clear of notches. */
 .debug-stats {
   top: env(safe-area-inset-top) !important;

@@ -108,6 +108,39 @@ export const config = {
     fieldOfView: 300, // degrees; neighbors in the blind spot behind are ignored
     levelOut: 1.2, // pull towards swimming level
     depthPull: 0.6, // pull back into the species' preferred depth band
+    biteReach: 0.08, // extra reach of a fish's mouth when grabbing a pellet
+    startleRadius: 3.5, // fish within this distance of a knock get scared
+    fleeWeight: 2.5, // strength of the dash away, in units of max force
+    panicSpeed: 1.2, // extra cruise speed at full fear (1.2 = +120%)
+    fearContagion: 0.6, // share of a scared mate's fear a fish picks up
+  },
+
+  food: {
+    pelletsPerDrop: 6,
+    spread: 0.3, // pinch radius on the surface
+    pelletRadius: 0.05,
+    floatTime: 0.7, // seconds afloat before sinking (randomized per pellet)
+    sinkSpeed: 0.22, // units per second
+    wobble: 0.07, // sideways sway while sinking
+    wobbleFrequency: 2.3, // radians per second
+    restLifetime: 25, // seconds an uneaten pellet stays on the bottom
+    maxPellets: 90,
+    color: '#c27a35',
+  },
+
+  interact: {
+    tapMaxMove: 8, // px a pointer may move and still count as a tap (not a drag)
+    tapMaxDuration: 450, // ms
+    fishPickRadius: { mouse: 10, touch: 24 }, // px of slack around a fish when tapping it
+    followDistance: 3.2, // camera distance from a followed fish, in body lengths…
+    followMinDistance: 1.6, // …but never closer than this
+    followSmoothing: 5, // how quickly the camera catches up with the fish (per second)
+    transition: 1.1, // seconds for camera moves into and out of follow mode
+  },
+
+  audio: {
+    effects: true, // knock and plop sounds on interaction
+    volume: 0.5,
   },
 
   surroundings: {
@@ -123,7 +156,9 @@ export const config = {
     far: 200,
 
     // Default framing
-    homePolar: 78, // 90 = level with the tank center, smaller = looking down
+    // 90 = level with the tank center, smaller = looking down. 70 keeps the lens
+    // above the rim so the water surface is a real tap target for feeding.
+    homePolar: 70,
     homeAzimuth: 0, // 0 = straight at the front glass
     fitPadding: 1.08, // breathing room around the tank when framing it
     // On portrait screens frame only this fraction of the tank width; fitting all

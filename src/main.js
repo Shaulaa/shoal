@@ -6,6 +6,7 @@ import { createLoop } from './core/loop.js';
 import { applyViewportSize, createRenderer } from './core/renderer.js';
 import { observeResize } from './core/resize.js';
 import { createFish } from './fish/index.js';
+import { createInteractions } from './interact/index.js';
 import { createTankBounds } from './tank/bounds.js';
 import { createTank } from './tank/index.js';
 import './styles.css';
@@ -53,6 +54,8 @@ function start() {
   loop.on('update', (dt, elapsed) => tank.update(dt, elapsed));
   loop.on('update', (dt) => fish.update(dt));
 
+  const interactions = createInteractions({ canvas, cameraRig, bounds, tank, fish, config });
+
   let viewport = { width: canvas.clientWidth, height: canvas.clientHeight };
   const refreshViewport = () => {
     applyViewportSize(renderer, { ...viewport, maxPixelRatio: config.renderer.maxPixelRatio });
@@ -68,7 +71,7 @@ function start() {
   // Debug tooling (lil-gui, stats.js) lives in its own chunk, fetched only with ?debug.
   if (new URLSearchParams(window.location.search).has('debug')) {
     import('./core/debug.js').then(({ setupDebug }) =>
-      setupDebug({ renderer, scene, loop, cameraRig, tank, fish, config, refreshViewport }),
+      setupDebug({ renderer, scene, loop, cameraRig, tank, fish, interactions, config, refreshViewport }),
     );
   }
 }

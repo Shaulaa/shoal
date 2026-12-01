@@ -1,3 +1,4 @@
+import gsap from 'gsap';
 import { MathUtils, PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -7,6 +8,9 @@ const AXES = /** @type {const} */ (['x', 'y', 'z']);
 
 const WORLD_UP = new Vector3(0, 1, 0);
 
+/** Closest zoom while following a fish; the glass constraint still applies on top. */
+const FOLLOW_MIN_DISTANCE = 0.5;
+
 const _offset = new Vector3();
 const _direction = new Vector3();
 const _corner = new Vector3();
@@ -15,6 +19,12 @@ const _right = new Vector3();
 const _up = new Vector3();
 const _spherical = new Spherical();
 const _unit = new Spherical();
+const _fishPosition = new Vector3();
+const _previousTarget = new Vector3();
+const _flyFrom = new Vector3();
+const _flyStart = new Spherical();
+const _flyEnd = new Spherical();
+const _flyNow = new Spherical();
 
 /**
  * Smallest distance from `target`, along unit `viewDir` (target → camera), at
@@ -145,6 +155,96 @@ export function createCameraRig({ domElement, bounds, settings }) {
     camera.lookAt(target);
   }
 
+  // --- Following a fish, and flying back home --------------------------------
+  /** @type {{ get: (out: Vector3) => Vector3, smoothing: number } | null} */
+  let follow = null;
+  let desiredRadius = 0; // camera distance the follow mode aims for (user zoom included)
+  let flying = false; // the home flight tween drives the camera, not the controls
+  /** @type {gsap.core.Tween | null} */
+  let tween = null;
+
+  controls.addEventListener('start', () => {
+    // The user takes over: stop the zoom-in animation of the follow mode.
+    if (follow) tween?.kill();
+  });
+
+  /** Lets the pending drag momentum play out instantly so it can't nudge an animation. */
+  function dropMomentum() {
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
+  }
+
+  /**
+   * Keeps the orbit target on a moving point (a fish), easing the camera in
+   * to `distance`. The user can still orbit and zoom while following.
+   */
+  function startFollowing(getPosition, distance, { duration, smoothing }) {
+    tween?.kill();
+    if (flying) {
+      flying = false;
+      controls.enabled = true;
+    }
+    follow = { get: getPosition, smoothing };
+    userHasMoved = true;
+    controls.minDistance = FOLLOW_MIN_DISTANCE;
+    desiredRadius = camera.position.distanceTo(controls.target);
+    const proxy = { radius: desiredRadius };
+    tween = gsap.to(proxy, {
+      radius: distance,
+      duration,
+      ease: 'power2.inOut',
+      onUpdate: () => {
+        desiredRadius = proxy.radius;
+      },
+    });
+  }
+
+  /** Back to the default shot, arcing around the tank rather than cutting through it. */
+  function flyHome(duration) {
+    tween?.kill();
+    dropMomentum();
+    _flyFrom.copy(controls.target);
+    _flyStart.setFromVector3(_offset.subVectors(camera.position, controls.target));
+    _flyEnd.set(fitDistance, degToRad(settings.homePolar), degToRad(settings.homeAzimuth));
+    // Shortest way around.
+    let turn = _flyEnd.theta - _flyStart.theta;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+
+    flying = true;
+    controls.enabled = false;
+    const proxy = { t: 0 };
+    tween = gsap.to(proxy, {
+      t: 1,
+      duration,
+      ease: 'power2.inOut',
+      onUpdate: () => {
+        const t = proxy.t;
+        controls.target.lerpVectors(_flyFrom, home, t);
+        _flyNow.set(
+          lerp(_flyStart.radius, _flyEnd.radius, t),
+          lerp(_flyStart.phi, _flyEnd.phi, t),
+          _flyStart.theta + turn * t,
+        );
+        camera.position.setFromSpherical(_flyNow).add(controls.target);
+        camera.lookAt(controls.target);
+        constrain();
+      },
+      onComplete: () => {
+        flying = false;
+        controls.enabled = true;
+        userHasMoved = false;
+        updateFraming(); // restores the home zoom limits and lands exactly on the home shot
+      },
+    });
+  }
+
+  function stopFollowing(duration) {
+    if (!follow) return;
+    follow = null;
+    flyHome(duration);
+  }
+
   /** Default shot: the whole tank, seen slightly from above through the front glass. */
   function goHome() {
     controls.target.copy(home);
@@ -174,8 +274,9 @@ export function createCameraRig({ domElement, bounds, settings }) {
       lerp(1, settings.portraitWidthFit, portrait),
     );
 
-    // Per-direction zoom-in limits come from constrain(); this is the closest any direction allows.
-    controls.minDistance = nearestFaceDistance(keepOut, controls.target);
+    // Per-direction zoom-in limits come from constrain(); this is the closest any
+    // direction allows. Following a fish may bring the camera right up to the glass.
+    controls.minDistance = follow ? FOLLOW_MIN_DISTANCE : nearestFaceDistance(keepOut, controls.target);
     // The zoom-out cap must still clear the keep-out box from every angle.
     controls.maxDistance = Math.max(
       fitDistance * settings.maxDistanceFactor,
@@ -213,8 +314,29 @@ export function createCameraRig({ domElement, bounds, settings }) {
 
     /** @param {number} dt seconds */
     update(dt) {
-      controls.update(dt);
+      if (flying) return; // the home flight tween is in charge
+
+      if (follow) {
+        follow.get(_fishPosition);
+        _previousTarget.copy(controls.target);
+        // Frame-rate independent easing towards the fish.
+        controls.target.lerp(_fishPosition, 1 - Math.exp(-follow.smoothing * dt));
+        // Keep the viewing direction, at the distance we want (the glass constraint
+        // below may push the camera further out; desiredRadius remembers the intent).
+        _offset.subVectors(camera.position, _previousTarget).normalize();
+        camera.position.copy(controls.target).addScaledVector(_offset, desiredRadius);
+        controls.update(dt);
+        desiredRadius = camera.position.distanceTo(controls.target); // picks up user zoom
+      } else {
+        controls.update(dt);
+      }
       constrain();
+    },
+
+    follow: startFollowing,
+    unfollow: stopFollowing,
+    get isFollowing() {
+      return follow !== null;
     },
 
     /** @param {number} value width / height */
@@ -225,14 +347,15 @@ export function createCameraRig({ domElement, bounds, settings }) {
 
     applySettings,
 
-    /** Back to the default shot, dropping any leftover drag momentum. */
+    /** Back to the default shot instantly, dropping any follow, flight or drag momentum. */
     reset() {
-      // An undamped update consumes the pending rotation delta; goHome() then overwrites the result.
-      controls.enableDamping = false;
-      controls.update();
-      controls.enableDamping = true;
+      tween?.kill();
+      follow = null;
+      flying = false;
+      controls.enabled = true;
+      dropMomentum(); // goHome() overwrites wherever the momentum lands
       userHasMoved = false;
-      goHome();
+      updateFraming();
     },
 
     dispose() {

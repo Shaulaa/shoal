@@ -50,6 +50,9 @@ export function createSwimSpace({ bounds, heightAt, obstacles, margin }) {
     return top + (bottom - top) * tz;
   }
 
+  /** Actual sand surface height at (x, z), from the cached field. */
+  const sandAt = (x, z) => floorAt(x, z) - margin;
+
   /** Is a fish of radius `clearance` free at (x, y, z)? */
   function isOpen(x, y, z, clearance = 0) {
     if (x < minX + clearance || x > maxX - clearance) return false;
@@ -99,6 +102,7 @@ export function createSwimSpace({ bounds, heightAt, obstacles, margin }) {
     isOpen,
     randomPoint,
     floorAt,
+    sandAt,
     obstacles,
     center,
     minX,

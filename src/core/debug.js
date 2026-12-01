@@ -17,11 +17,12 @@ const FPS_WINDOW_MS = 2000;
  *   cameraRig: ReturnType<typeof import('./camera.js').createCameraRig>,
  *   tank: ReturnType<typeof import('../tank/index.js').createTank>,
  *   fish: ReturnType<typeof import('../fish/index.js').createFish>,
+ *   interactions: ReturnType<typeof import('../interact/index.js').createInteractions>,
  *   config: typeof import('../config.js').config,
  *   refreshViewport: () => void,
  * }} deps
  */
-export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, config, refreshViewport }) {
+export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, interactions, config, refreshViewport }) {
   const stats = new Stats();
   stats.dom.classList.add('debug-stats');
   document.body.appendChild(stats.dom);
@@ -133,9 +134,10 @@ export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, confi
   sceneFolder.close();
 
   addFishFolder(gui, fish, config, scene);
+  addInteractionFolder(gui, config);
 
   // Handle for poking at the scene from the browser console (debug mode only).
-  window.shoal = { renderer, scene, cameraRig, tank, fish, config };
+  window.shoal = { renderer, scene, cameraRig, tank, fish, interactions, config };
 
   return { gui, stats };
 }
@@ -211,6 +213,36 @@ function addFishFolder(gui, fish, config, scene) {
     look.close();
     folder.close();
   }
+}
+
+/** Food, knocks, follow camera and sound. Values are read live where they're used. */
+function addInteractionFolder(gui, config) {
+  const folder = gui.addFolder('Interaction');
+  const food = folder.addFolder('Food');
+  food.add(config.food, 'pelletsPerDrop', 1, 20, 1).name('pellets per tap');
+  food.add(config.food, 'spread', 0, 1.5, 0.05);
+  food.add(config.food, 'floatTime', 0, 3, 0.05).name('float time (s)');
+  food.add(config.food, 'sinkSpeed', 0.02, 1, 0.01).name('sink speed');
+  food.add(config.food, 'wobble', 0, 0.3, 0.005);
+  food.add(config.food, 'wobbleFrequency', 0, 8, 0.1).name('wobble rate');
+  food.add(config.food, 'restLifetime', 1, 60, 1).name('lifetime on sand (s)');
+  food.add(config.sim, 'biteReach', 0, 0.4, 0.01).name('bite reach');
+
+  const knock = folder.addFolder('Knock on glass');
+  knock.add(config.sim, 'startleRadius', 0.5, 8, 0.1).name('scare radius');
+  knock.add(config.sim, 'fleeWeight', 0, 8, 0.1).name('flee strength');
+  knock.add(config.sim, 'panicSpeed', 0, 4, 0.05).name('panic speed');
+  knock.add(config.sim, 'fearContagion', 0, 1, 0.05).name('fear contagion');
+
+  const follow = folder.addFolder('Follow camera');
+  follow.add(config.interact, 'followDistance', 1, 10, 0.1).name('distance (body lengths)');
+  follow.add(config.interact, 'followMinDistance', 0.5, 5, 0.1).name('min distance');
+  follow.add(config.interact, 'followSmoothing', 0.5, 20, 0.5).name('smoothing');
+  follow.add(config.interact, 'transition', 0, 3, 0.05).name('transition (s)');
+
+  folder.add(config.audio, 'effects').name('sound effects');
+  folder.add(config.audio, 'volume', 0, 1, 0.05);
+  folder.close();
 }
 
 /** Wireframes of the obstacle spheres and the swim box, hidden by default. */

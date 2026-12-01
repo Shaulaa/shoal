@@ -5,6 +5,9 @@ const DEG = Math.PI / 180;
 /** Neighbor grid cell size. Small cells keep short-sighted fish in dense schools cheap. */
 const GRID_CELL = 0.5;
 
+/** How far behind the body center the mouth sits, as a share of body length. */
+const MOUTH = 0.45;
+
 /** Clamp the length of (x, y, z) to `max`, writing into out[o..o+2]. */
 function writeClamped(out, o, x, y, z, max) {
   const len = Math.hypot(x, y, z);
@@ -16,23 +19,27 @@ function writeClamped(out, o, x, y, z, max) {
 
 /**
  * Boids for every fish in the tank: separation, alignment and cohesion with
- * neighbors found through a spatial grid, plus steering away from glass,
- * sand, surface and rocks, speed and turn limits, and banking into turns.
+ * neighbors found through a spatial grid, steering away from glass, sand,
+ * surface and rocks, speed and turn limits, banking into turns, plus the
+ * reactions visitors trigger: chasing food and fleeing a knock on the glass.
  *
  * Each frame runs in two passes: all fish choose a steering acceleration from
  * the same snapshot, then all integrate. Avoidance gets its own force budget
- * on top of flocking, so a tight school can't push a fish into a rock.
- * Hard clamps after integration guarantee no fish ever leaves the water.
+ * on top of everything else, so neither a tight school nor a panic can push a
+ * fish into a rock. Hard clamps after integration guarantee no fish ever
+ * leaves the water.
  *
  * @param {{
  *   state: ReturnType<typeof import('../fish/state.js').createFishState>,
  *   schools: { species: import('../fish/species.js').Species, offset: number, count: number }[],
  *   space: ReturnType<typeof import('./space.js').createSwimSpace>,
+ *   food: ReturnType<typeof import('./food.js').createFood>,
  *   settings: typeof import('../config.js').config.sim,
  * }} deps
  */
-export function createBoids({ state, schools, space, settings }) {
-  const { capacity, position, velocity, forward, size, speed, bank, cruise, wander, species: speciesOf } = state;
+export function createBoids({ state, schools, space, food, settings }) {
+  const { capacity, position, velocity, forward, size, speed, bank, cruise, wander, fear, fleeFrom } = state;
+  const speciesOf = state.species;
   const obstacles = space.obstacles;
 
   const grid = createSpatialGrid({
@@ -46,6 +53,10 @@ export function createBoids({ state, schools, space, settings }) {
   const avoidBuffer = new Float32Array(3);
   const neighbors = new Int32Array(capacity);
   const active = new Int32Array(capacity);
+  // Fear after contagion, written during steering and committed after integration
+  // so every fish reacts to the same snapshot.
+  const fearNext = new Float32Array(capacity);
+  const fleeNext = new Float32Array(capacity * 3);
   let activeCount = 0;
   let frameDt = 0;
 
@@ -60,9 +71,11 @@ export function createBoids({ state, schools, space, settings }) {
 
   /**
    * Pushes away from walls, sand, surface (evaluated at the predicted
-   * position) and slides around obstacles. Result is added into a[o..o+2].
+   * position) and slides around obstacles. Result goes into a[o..o+2].
+   * `ceilingSlack` (0…1) softens the surface push so a fish chasing floating
+   * food can rise to it; the hard clamp still keeps it in the water.
    */
-  function avoidance(i, b, a, o) {
+  function avoidance(i, b, a, o, ceilingSlack) {
     const p = i * 3;
     const px = position[p];
     const py = position[p + 1];
@@ -88,7 +101,7 @@ export function createBoids({ state, schools, space, settings }) {
 
     let ax = push(qx - (space.minX + clearance)) - push(space.maxX - clearance - qx);
     let az = push(qz - (space.minZ + clearance)) - push(space.maxZ - clearance - qz);
-    let ay = push(qy - (space.floorAt(qx, qz) + clearance)) - push(space.maxY - clearance - qy);
+    let ay = push(qy - (space.floorAt(qx, qz) + clearance)) - push(space.maxY - clearance - qy) * (1 - ceilingSlack);
 
     for (let k = 0; k < obstacles.length; k++) {
       const ob = obstacles[k];
@@ -121,6 +134,25 @@ export function createBoids({ state, schools, space, settings }) {
     writeClamped(a, o, ax * scale, ay * scale, az * scale, b.maxForce * 2);
   }
 
+  /** Nearest live pellet to (x, y, z) within `range`, or -1. */
+  function nearestPellet(x, y, z, range) {
+    let best = -1;
+    let bestD2 = range * range;
+    const pos = food.position;
+    for (let k = 0; k < food.max; k++) {
+      if (!food.isAlive(k)) continue;
+      const dx = pos[k * 3] - x;
+      const dy = pos[k * 3 + 1] - y;
+      const dz = pos[k * 3 + 2] - z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = k;
+      }
+    }
+    return best;
+  }
+
   /** Steering acceleration for fish i of species index s, into accel. */
   function steer(i, s, b) {
     const p = i * 3;
@@ -142,6 +174,8 @@ export function createBoids({ state, schools, space, settings }) {
     let aliX = 0, aliY = 0, aliZ = 0; // prettier-ignore
     let cohX = 0, cohY = 0, cohZ = 0; // prettier-ignore
     let mates = 0;
+    let scaredMate = -1;
+    let scaredMateFear = 0;
 
     const n = grid.query(px, py, pz, perception, neighbors);
     for (let k = 0; k < n; k++) {
@@ -173,27 +207,77 @@ export function createBoids({ state, schools, space, settings }) {
         cohY += dy;
         cohZ += dz;
         mates++;
+        if (fear[j] > scaredMateFear) {
+          scaredMateFear = fear[j];
+          scaredMate = j;
+        }
       }
     }
 
-    const cruiseSpeed = b.cruiseSpeed * cruise[i];
-    let ax = sepX * b.separationWeight * cruiseSpeed;
-    let ay = sepY * b.separationWeight * cruiseSpeed;
-    let az = sepZ * b.separationWeight * cruiseSpeed;
+    // --- Fear: own scare, or a share of the most frightened mate's ----------
+    let panic = fear[i];
+    let fleeSource = i;
+    const caught = scaredMateFear * settings.fearContagion;
+    if (caught > panic) {
+      panic = caught;
+      fleeSource = scaredMate;
+    }
+    fearNext[i] = panic;
+    fleeNext[p] = fleeFrom[fleeSource * 3];
+    fleeNext[p + 1] = fleeFrom[fleeSource * 3 + 1];
+    fleeNext[p + 2] = fleeFrom[fleeSource * 3 + 2];
+    const scared = Math.min(panic, 1);
+    const calm = 1 - scared * 0.75; // frightened fish stop caring about the school
+
+    // --- Food: head for the nearest pellet the fish can sense ---------------
+    let hunting = 0;
+    let wantX = 0, wantY = 0, wantZ = 0; // prettier-ignore
+    let huntSpeed = 0;
+    if (food.count > 0 && scared < 0.3) {
+      const mx = px + fx * size[i] * MOUTH;
+      const my = py + fy * size[i] * MOUTH;
+      const mz = pz + fz * size[i] * MOUTH;
+      const k = nearestPellet(mx, my, mz, b.foodSense);
+      if (k >= 0) {
+        const dx = food.position[k * 3] - mx;
+        const dy = food.position[k * 3 + 1] - my;
+        const dz = food.position[k * 3 + 2] - mz;
+        const d = Math.hypot(dx, dy, dz) || 1e-4;
+        hunting = 1;
+        // Dart in, easing off over the last stretch so it doesn't overshoot.
+        huntSpeed = b.maxSpeed * Math.min(1, 0.45 + d / 1.2);
+        wantX = (dx / d) * huntSpeed;
+        wantY = (dy / d) * huntSpeed;
+        wantZ = (dz / d) * huntSpeed;
+      }
+    }
+
+    const social = calm * (1 - hunting * 0.6);
+    const baseCruise = b.cruiseSpeed * cruise[i];
+    const cruiseSpeed = Math.max(baseCruise * (1 + scared * settings.panicSpeed), huntSpeed);
+
+    // Separation scales with the calm cruise speed, not the hunting dash: otherwise
+    // a crowd converging on a pellet pushes itself apart and nobody gets to eat.
+    // Feeding fish jostle closer than usual.
+    const spacing = b.separationWeight * baseCruise * (1 - hunting * 0.5);
+    let ax = sepX * spacing;
+    let ay = sepY * spacing;
+    let az = sepZ * spacing;
 
     if (mates > 0) {
       // Alignment: match the neighbors' average velocity.
-      ax += (aliX / mates - vx) * b.alignmentWeight;
-      ay += (aliY / mates - vy) * b.alignmentWeight;
-      az += (aliZ / mates - vz) * b.alignmentWeight;
+      const align = b.alignmentWeight * social;
+      ax += (aliX / mates - vx) * align;
+      ay += (aliY / mates - vy) * align;
+      az += (aliZ / mates - vz) * align;
       // Cohesion: drift towards their center (offsets are relative to this fish).
-      const pull = b.cohesionWeight / perception;
-      ax += (cohX / mates) * pull * cruiseSpeed;
-      ay += (cohY / mates) * pull * cruiseSpeed;
-      az += (cohZ / mates) * pull * cruiseSpeed;
+      const pull = ((b.cohesionWeight * social) / perception) * cruiseSpeed;
+      ax += (cohX / mates) * pull;
+      ay += (cohY / mates) * pull;
+      az += (cohZ / mates) * pull;
     }
 
-    // Hold a personal cruising speed.
+    // Hold the target speed (cruise, hunting dash or panic burst).
     const v = Math.hypot(vx, vy, vz);
     const speedError = (cruiseSpeed - v) * 1.5;
     ax += fx * speedError;
@@ -204,29 +288,51 @@ export function createBoids({ state, schools, space, settings }) {
     const w = i * 2;
     wander[w] = Math.max(-1, Math.min(1, wander[w] + (random() - 0.5) * 3 * frameDt));
     wander[w + 1] = Math.max(-1, Math.min(1, wander[w + 1] + (random() - 0.5) * 2 * frameDt));
-    const wanderForce = b.wanderWeight * cruiseSpeed;
+    const wanderForce = b.wanderWeight * cruiseSpeed * calm;
     // Right vector = up × forward (flattened).
     const rLen = Math.hypot(fz, fx) || 1;
     ax += (fz / rLen) * wander[w] * wanderForce;
     az += (-fx / rLen) * wander[w] * wanderForce;
     ay += wander[w + 1] * wanderForce * 0.4;
 
-    // Fish like to swim level, within their species' depth band.
-    ay -= vy * settings.levelOut;
-    const floor = space.floorAt(px, pz);
-    const column = space.maxY - floor;
-    const low = floor + column * b.depth[0];
-    const high = floor + column * b.depth[1];
-    if (py < low) ay += (low - py) * settings.depthPull;
-    else if (py > high) ay -= (py - high) * settings.depthPull;
+    // Fish like to swim level, within their species' depth band (not while chasing food).
+    const settle = 1 - hunting;
+    ay -= vy * settings.levelOut * settle;
+    if (settle > 0) {
+      const floor = space.floorAt(px, pz);
+      const column = space.maxY - floor;
+      const low = floor + column * b.depth[0];
+      const high = floor + column * b.depth[1];
+      if (py < low) ay += (low - py) * settings.depthPull * settle;
+      else if (py > high) ay -= (py - high) * settings.depthPull * settle;
+    }
 
-    const o = p;
-    writeClamped(accel, o, ax, ay, az, b.maxForce);
+    // Food: steer the velocity towards the pellet.
+    if (hunting) {
+      ax += (wantX - vx) * b.foodWeight;
+      ay += (wantY - vy) * b.foodWeight;
+      az += (wantZ - vz) * b.foodWeight;
+    }
+
+    // Fear: dart away from where the scare came from.
+    if (scared > 0.01) {
+      const ex = px - fleeNext[p];
+      const ey = (py - fleeNext[p + 1]) * 0.5; // mostly sideways, fish don't bolt vertically
+      const ez = pz - fleeNext[p + 2];
+      const len = Math.hypot(ex, ey, ez) || 1;
+      const flee = scared * settings.fleeWeight * b.maxForce;
+      ax += (ex / len) * flee;
+      ay += (ey / len) * flee;
+      az += (ez / len) * flee;
+    }
+
+    // A frightened fish accelerates harder than a calm one.
+    writeClamped(accel, p, ax, ay, az, b.maxForce * (1 + scared));
     // Avoidance on top, with its own budget.
-    avoidance(i, b, avoidBuffer, 0);
-    accel[o] += avoidBuffer[0];
-    accel[o + 1] += avoidBuffer[1];
-    accel[o + 2] += avoidBuffer[2];
+    avoidance(i, b, avoidBuffer, 0, hunting * 0.6);
+    accel[p] += avoidBuffer[0];
+    accel[p + 1] += avoidBuffer[1];
+    accel[p + 2] += avoidBuffer[2];
   }
 
   /** Applies acceleration, limits, banking and hard constraints to fish i. */
@@ -236,8 +342,10 @@ export function createBoids({ state, schools, space, settings }) {
     let vy = velocity[p + 1] + accel[p + 1] * dt;
     let vz = velocity[p + 2] + accel[p + 2] * dt;
 
+    // Panic lets a fish exceed its usual top speed and turn faster (a startle dart).
+    const scared = Math.min(fearNext[i], 1);
     let v = Math.hypot(vx, vy, vz);
-    const targetSpeed = Math.min(Math.max(v, b.minSpeed), b.maxSpeed);
+    const targetSpeed = Math.min(Math.max(v, b.minSpeed), b.maxSpeed * (1 + 0.4 * scared));
 
     const fx = forward[p];
     const fy = forward[p + 1];
@@ -248,7 +356,7 @@ export function createBoids({ state, schools, space, settings }) {
     let dz = v > 1e-5 ? vz / v : fz;
 
     // Turn limit: rotate the facing towards the desired direction by at most maxTurn.
-    const maxTurn = b.turnRate * DEG * dt;
+    const maxTurn = b.turnRate * (1 + 1.5 * scared) * DEG * dt;
     const cos = Math.max(-1, Math.min(1, fx * dx + fy * dy + fz * dz));
     const angle = Math.acos(cos);
     if (angle > maxTurn) {
@@ -343,6 +451,37 @@ export function createBoids({ state, schools, space, settings }) {
     velocity[p + 2] = vz;
     v = Math.hypot(vx, vy, vz);
     speed[i] = v / b.maxSpeed;
+
+    // Commit fear (with contagion) and let it fade: fish calm down slowly.
+    fear[i] = fearNext[i] * Math.exp(-dt / b.calmTime);
+    fleeFrom[p] = fleeNext[p];
+    fleeFrom[p + 1] = fleeNext[p + 1];
+    fleeFrom[p + 2] = fleeNext[p + 2];
+  }
+
+  /** Pellets within reach of a fish's mouth get eaten. */
+  function eatFood() {
+    const pos = food.position;
+    for (let k = 0; k < food.max; k++) {
+      if (!food.isAlive(k)) continue;
+      const x = pos[k * 3];
+      const y = pos[k * 3 + 1];
+      const z = pos[k * 3 + 2];
+      const n = grid.query(x, y, z, 1, neighbors);
+      for (let c = 0; c < n; c++) {
+        const j = neighbors[c];
+        const q = j * 3;
+        const s = size[j];
+        const dx = position[q] + forward[q] * s * MOUTH - x;
+        const dy = position[q + 1] + forward[q + 1] * s * MOUTH - y;
+        const dz = position[q + 2] + forward[q + 2] * s * MOUTH - z;
+        const reach = s * 0.3 + settings.biteReach;
+        if (dx * dx + dy * dy + dz * dz < reach * reach) {
+          food.eat(k);
+          break;
+        }
+      }
+    }
   }
 
   return {
@@ -367,6 +506,32 @@ export function createBoids({ state, schools, space, settings }) {
         const b = school.species.boids;
         for (let i = school.offset; i < school.offset + school.count; i++) integrate(i, b, dt);
       }
+      if (food.count > 0) eatFood();
+    },
+
+    /**
+     * Scares fish near (x, y, z), more the closer they are, scaled by how
+     * skittish their species is. Fear then spreads through schools and fades.
+     *
+     * @returns {number} how many fish were scared directly
+     */
+    startle(x, y, z, strength = 1) {
+      const radius = settings.startleRadius;
+      let scared = 0;
+      schools.forEach((school) => {
+        const skittish = school.species.boids.skittish;
+        for (let i = school.offset; i < school.offset + school.count; i++) {
+          const d = Math.hypot(position[i * 3] - x, position[i * 3 + 1] - y, position[i * 3 + 2] - z);
+          if (d >= radius) continue;
+          const f = strength * skittish * Math.pow(1 - d / radius, 0.6);
+          if (f > fear[i]) {
+            fear[i] = f;
+            fleeFrom.set([x, y, z], i * 3);
+            scared++;
+          }
+        }
+      });
+      return scared;
     },
   };
 }

@@ -68,6 +68,8 @@ export function createTank({ config, bounds, onShadowsDirty }) {
     obstacles: hardscape.obstacles,
     /** Water fog hook (water.extend) for anything else that lives in the tank. */
     water,
+    /** Ring effects for interactions: knocks on the glass, food landing on the water. */
+    ripples: { glass: glass.ripples, surface: water.surfaceRipples },
 
     /** @param {number} _dt @param {number} elapsed */
     update(_dt, elapsed) {

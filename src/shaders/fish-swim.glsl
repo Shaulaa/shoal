@@ -9,7 +9,7 @@
 
 attribute float aPart; // part id + 0.9 * distance from the fin's attachment
 attribute vec2 aSwim; // per instance: x = wag phase (radians), y = wag intensity
-attribute vec4 aVariant; // per instance: x = hue shift, y = lightness, z = pattern seed
+attribute vec4 aVariant; // per instance: x = hue shift, y = lightness, z = pattern seed, w = highlight
 
 uniform float uWagAmplitude;
 uniform float uWaveNumber;

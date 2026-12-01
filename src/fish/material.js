@@ -77,7 +77,13 @@ export function createFishMaterial({ species, model, water }) {
         )
         .replace(
           '#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\ntotalEmissiveRadiance += fishEmissive;',
+          `#include <emissivemap_fragment>
+          totalEmissiveRadiance += fishEmissive;
+          // The followed fish gets a soft rim light so it stands out in its school.
+          if ( vFishVariant.w > 0.5 ) {
+            float fishRim = 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) );
+            totalEmissiveRadiance += vec3( 0.55, 0.9, 1.0 ) * pow( fishRim, 2.5 );
+          }`,
         );
     },
   );

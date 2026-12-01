@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "gsap": "^3.15.1",
     "lil-gui": "^0.21.0",
     "three": "^0.187.0"
   },

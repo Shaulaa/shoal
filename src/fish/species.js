@@ -17,6 +17,7 @@
  * @typedef {object} Species
  * @property {string} id
  * @property {string} name     shown to visitors
+ * @property {string} blurb    one line of personality, shown on the fish card
  * @property {number} count    fish in the tank at start
  * @property {[number, number]} size   total length range
  * @property {object} shape
@@ -31,6 +32,7 @@ export const species = [
   {
     id: 'neon-dart',
     name: 'Neon Dart',
+    blurb: 'Never far from its school.',
     count: 170,
     size: [0.35, 0.45],
     shape: {
@@ -60,6 +62,7 @@ export const species = [
       fin: '#b9c7cd',
       finTip: '#eef6f8',
       iris: '#d8e3e6',
+      signature: '#3fe6ff', // the species' color in the UI (fish card, panels)
       glow: 0.9, // the stripe emits light
       finGlow: 0.2,
       roughness: 0.35,
@@ -90,12 +93,17 @@ export const species = [
       bankFactor: 0.15, // roll per unit of yaw rate
       maxBank: 35, // degrees
       maxPitch: 30, // degrees
+      foodSense: 3.5, // how far away a pellet gets noticed
+      foodWeight: 2.5, // how hard it goes for it
+      skittish: 1.2, // fear from a knock on the glass, relative to other species
+      calmTime: 2.5, // seconds for fear to fade to about a third
     },
     spawn: { groups: 3, radius: 1.0 },
   },
   {
     id: 'ember-barb',
     name: 'Ember Barb',
+    blurb: 'Always first to the food.',
     count: 90,
     size: [0.55, 0.75],
     shape: {
@@ -125,6 +133,7 @@ export const species = [
       fin: '#e8a23a',
       finTip: '#e2401f',
       iris: '#e9c46a',
+      signature: '#ef8a2c',
       glow: 0,
       finGlow: 0.25,
       roughness: 0.45,
@@ -155,12 +164,17 @@ export const species = [
       bankFactor: 0.2,
       maxBank: 35,
       maxPitch: 30,
+      foodSense: 4.5, // greedy: notices food from far and races for it
+      foodWeight: 3.2,
+      skittish: 0.9,
+      calmTime: 2,
     },
     spawn: { groups: 3, radius: 1.5 },
   },
   {
     id: 'moon-disc',
     name: 'Moon Disc',
+    blurb: 'Takes its time, every time.',
     count: 40,
     size: [0.75, 1.0],
     shape: {
@@ -191,6 +205,7 @@ export const species = [
       fin: '#b3acd9',
       finTip: '#f3f1ff',
       iris: '#c94a3a',
+      signature: '#b9b2e6',
       glow: 0,
       finGlow: 0.3,
       roughness: 0.3,
@@ -221,6 +236,10 @@ export const species = [
       bankFactor: 0.35,
       maxBank: 25,
       maxPitch: 20,
+      foodSense: 3,
+      foodWeight: 1.6,
+      skittish: 0.6, // unflappable
+      calmTime: 3.5,
     },
     spawn: { groups: 0, radius: 0 },
   },

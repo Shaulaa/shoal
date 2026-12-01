@@ -1,6 +1,8 @@
 import { BackSide, BoxGeometry, Color, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
 
+import { createRipples } from '../fx/ripples.js';
 import noiseGlsl from '../shaders/noise.glsl?raw';
+import rippleGlsl from '../shaders/ripple.glsl?raw';
 import roomGlsl from '../shaders/room.glsl?raw';
 import volumeFrag from '../shaders/water-volume.frag?raw';
 import surfaceFrag from '../shaders/water-surface.frag?raw';
@@ -93,14 +95,21 @@ export function createWater({ bounds, settings, room }) {
   volume.position.copy(innerCenter);
   volume.renderOrder = RENDER_ORDER.waterVolume;
 
-  const surfaceUniforms = { ...uniforms, ...room.uniforms, uRippleStrength: { value: 0 } };
+  // Rings where food lands on the water.
+  const surfaceRipples = createRipples(uniforms.uTime);
+  const surfaceUniforms = {
+    ...uniforms,
+    ...room.uniforms,
+    ...surfaceRipples.uniforms,
+    uRippleStrength: { value: 0 },
+  };
   const surface = new Mesh(
     new PlaneGeometry(innerSize.x, innerSize.z).rotateX(-Math.PI / 2),
     new ShaderMaterial({
       name: 'water-surface',
       uniforms: surfaceUniforms,
       vertexShader: worldVert,
-      fragmentShader: `${noiseGlsl}\n${waterGlsl}\n${roomGlsl}\n${surfaceFrag}`,
+      fragmentShader: `${noiseGlsl}\n${waterGlsl}\n${roomGlsl}\n${rippleGlsl}\n${surfaceFrag}`,
       transparent: true,
       premultipliedAlpha: true,
       depthWrite: false,
@@ -122,6 +131,7 @@ export function createWater({ bounds, settings, room }) {
   return {
     uniforms,
     extend,
+    surfaceRipples,
     meshes: [volume, surface],
     applySettings,
     /** @param {number} elapsed seconds */

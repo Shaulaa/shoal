@@ -11,7 +11,9 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import { createRipples } from '../fx/ripples.js';
 import glassFrag from '../shaders/glass.frag?raw';
+import rippleGlsl from '../shaders/ripple.glsl?raw';
 import roomGlsl from '../shaders/room.glsl?raw';
 import worldVert from '../shaders/world.vert?raw';
 import { RENDER_ORDER } from './water.js';
@@ -41,8 +43,12 @@ export function createGlass({ bounds, settings, room, water }) {
     new PlaneGeometry(size.z, size.y).rotateY(-Math.PI / 2).translate(-halfW, 0, 0), // left
   ]);
 
+  // Rings where a visitor knocks.
+  const ripples = createRipples(water.uniforms.uTime);
   const uniforms = {
     ...room.uniforms,
+    ...ripples.uniforms,
+    uTime: water.uniforms.uTime,
     uGlassTint: { value: new Color() },
     uGlassOpacity: { value: 0 },
   };
@@ -56,7 +62,7 @@ export function createGlass({ bounds, settings, room, water }) {
         name,
         uniforms: { ...uniforms, uRoomReflection: { value: side === FrontSide ? 1 : 0 } },
         vertexShader: worldVert,
-        fragmentShader: `${roomGlsl}\n${glassFrag}`,
+        fragmentShader: `${roomGlsl}\n${rippleGlsl}\n${glassFrag}`,
         side,
         transparent: true,
         premultipliedAlpha: true,
@@ -123,5 +129,5 @@ export function createGlass({ bounds, settings, room, water }) {
   }
 
   applySettings();
-  return { group, applySettings };
+  return { group, ripples, applySettings };
 }

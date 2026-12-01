@@ -17,12 +17,14 @@ export function createFishState(capacity) {
     bank: new Float32Array(capacity), // roll into turns, radians
     cruise: new Float32Array(capacity), // personal cruise speed multiplier
     wander: new Float32Array(capacity * 2), // slowly drifting steering bias (lateral, vertical)
+    fear: new Float32Array(capacity), // 0 calm … 1+ panicking; decays back to 0
+    fleeFrom: new Float32Array(capacity * 3), // where the scare came from
     species: new Uint8Array(capacity), // index into the species list
   };
 }
 
 /** Stride (values per fish) of each state array. */
-const STRIDE = { position: 3, velocity: 3, forward: 3, wander: 2 };
+const STRIDE = { position: 3, velocity: 3, forward: 3, wander: 2, fleeFrom: 3 };
 
 /**
  * Views of fish [offset, offset + count) that share memory with `state`.

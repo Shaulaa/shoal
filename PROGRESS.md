@@ -86,3 +86,29 @@ Same laptop as before. 300 fish cost ~1.1 ms of GPU time at 1080p over the empty
 | 390×844 (emulated) | 60 (vsync) | 17.0 ms | 2.0 ms | 1.4 ms |
 
 Boids alone: ~0.9 ms per step; most of it is the dense Neon Dart school's neighbor loop.
+
+## Phase 4: Interaction (done, 2026-12-01)
+
+- Taps vs. drags: a still, quick press is a tap; drags orbit the camera; a gesture with two pointers (pinch) never counts
+- What a tap hits: a fish (screen-space pick with slack, 10 px mouse / 24 px touch), else where the view ray enters the tank: the open top or the glass strip above the waterline is the surface, a wall below it is the glass
+- **Feed:** a pinch of 6 pellets floats, sinks with a wobble, settles on sand or rock and fades if uneaten; fish sense pellets (per species), dash in with their mouths, jostle closer than usual, eat on contact
+- **Knock on the glass:** ring ripple in the glass shader, synthesized "tok" (Web Audio, no files), nearby fish bolt (per-species skittishness), fear spreads through each school and fades over a few seconds
+- **Follow a fish:** camera eases onto it and keeps it centered (orbit and zoom still work, glass constraint still holds), rim light on the fish, card with species, a stable made-up name and a personality line; back to the tank by tapping elsewhere, the ×, or Esc, with a camera flight home
+- Default camera raised (polar 78° → 70°): the water surface was a 4 px sliver behind the glass, now ~62 px and tappable
+- GSAP added (in the PRD stack) for camera flights and the card
+
+**Checks** (real mouse clicks; synthetic touch pointer events for mobile):
+
+- Feeding, 5 rounds at different spots: all pellets eaten within 1.2–6.3 s (a bug where a crowd pushed itself apart around the last pellet, leaving it uneaten for 12+ s, was fixed)
+- Knock: 212 fish scared within 0.3 s, mean speed of scared fish 0.53 → 1.46 at 0.6 s, back to calm (0 scared) by 7 s
+- Follow: target stays ~0.1 units from the fish, camera always outside the glass; tap-elsewhere / Esc / × all return, camera lands exactly on the home shot; tapping another fish switches
+- Touch (390×844): feed, knock and follow work; a one-finger drag orbits without knocking; a pinch triggers nothing
+- Audio: a real click starts one AudioContext (running), knock = 3 voices, plop = 2, muting stops new voices
+
+**FPS** (stress: 4 pinches of food + a knock every second, 6 s sample):
+
+| Viewport | Avg FPS | p95 frame | GPU time (median) | Simulation (CPU, median / p95) |
+| --- | --- | --- | --- | --- |
+| 1920×1080 | 59.8 | 17.0 ms | 6.4 ms | 1.6 / 2.3 ms |
+| 1280×720 | 60 (vsync) | 17.2 ms | 3.6 ms | 1.3 / 1.8 ms |
+| 390×844 (emulated) | 60 (vsync) | 17.1 ms | 1.8 ms | 1.1 / 1.4 ms |

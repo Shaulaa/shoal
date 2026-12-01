@@ -29,7 +29,7 @@ export function createSchool({ species, speciesIndex, state, space, water, rando
 
   // x: wag phase, y: wag intensity. Rewritten every frame.
   const swim = new InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(DynamicDrawUsage);
-  // x: hue shift, y: lightness, z: pattern seed, w: spare. Fixed per fish.
+  // x: hue shift, y: lightness, z: pattern seed, w: highlight (followed fish).
   const variant = new InstancedBufferAttribute(new Float32Array(count * 4), 4);
   geometry.setAttribute('aSwim', swim);
   geometry.setAttribute('aVariant', variant);
@@ -176,6 +176,12 @@ export function createSchool({ species, speciesIndex, state, space, water, rando
       }
       swim.needsUpdate = true;
       syncMatrices();
+    },
+
+    /** Turns the rim highlight on fish i (local index) on or off. */
+    setHighlight(i, on) {
+      variant.setW(i, on ? 1 : 0);
+      variant.needsUpdate = true;
     },
 
     /** Draws only the first `n` fish (debug: FPS at different counts). */

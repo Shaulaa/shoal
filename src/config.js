@@ -113,6 +113,10 @@ export const config = {
     fleeWeight: 2.5, // strength of the dash away, in units of max force
     panicSpeed: 1.2, // extra cruise speed at full fear (1.2 = +120%)
     fearContagion: 0.6, // share of a scared mate's fear a fish picks up
+    hungerScale: 1, // speeds up or slows down every species' hunger
+    nutrition: 0.35, // hunger one pellet takes away
+    fullBelow: 0.12, // fish this full ignore food
+    begLift: 0.25, // how far up a starving fish's depth band moves (share of the water column)
   },
 
   food: {

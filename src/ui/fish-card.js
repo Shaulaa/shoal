@@ -43,10 +43,13 @@ export function createFishCard({ onClose }) {
   root.append(swatch, text, close);
   document.body.append(root, live);
 
+  let speciesName = '';
+
   return {
-    /** @param {{ name: string, species: string, blurb: string, color: string }} fish */
+    /** @param {{ name: string, species: string, blurb: string, color: string, mood: string }} fish */
     show(fish) {
-      species.textContent = fish.species;
+      speciesName = fish.species;
+      species.textContent = `${fish.species} · ${fish.mood}`;
       name.textContent = fish.name;
       blurb.textContent = fish.blurb;
       swatch.style.color = fish.color;
@@ -59,6 +62,12 @@ export function createFishCard({ onClose }) {
         { y: 18, autoAlpha: 0 },
         { y: 0, autoAlpha: 1, duration: reducedMotion() ? 0 : 0.4, ease: 'power3.out' },
       );
+    },
+
+    /** Updates the live mood (hungry, stalking…) of the fish being followed. */
+    setMood(mood) {
+      const text = `${speciesName} · ${mood}`;
+      if (species.textContent !== text) species.textContent = text;
     },
 
     hide() {

@@ -1,6 +1,6 @@
 import { Group } from 'three';
 
-import { createBoids } from '../sim/boids.js';
+import { ACTIVITY, createBoids } from '../sim/boids.js';
 import { createFood } from '../sim/food.js';
 import { createSwimSpace } from '../sim/space.js';
 import { fishName } from '../ui/names.js';
@@ -9,10 +9,22 @@ import { createSchool } from './school.js';
 import { species as allSpecies } from './species.js';
 import { createFishState, sliceFishState } from './state.js';
 
+/** How a fish is doing, in a word, for its card. */
+function moodOf(species, hunger, activity) {
+  if (species.role === 'predator') {
+    if (activity === ACTIVITY.LUNGE) return 'Lunging';
+    return activity === ACTIVITY.EPISODE ? 'Stalking' : 'Patrolling';
+  }
+  if (species.boids.behavior?.type === 'forage' && activity === ACTIVITY.EPISODE) return 'Sifting the sand';
+  if (hunger < 0.25) return 'Full';
+  return hunger < 0.6 ? 'Peckish' : 'Hungry';
+}
+
 /**
  * Every fish in the tank: one school (InstancedMesh) per species, all backed
  * by one shared state that the boids simulate in a single pass, plus the food
- * visitors drop in.
+ * visitors drop in. State is sized for every species' limit, so fish can be
+ * added and removed without reallocating.
  *
  * @param {{
  *   config: typeof import('../config.js').config,
@@ -28,7 +40,7 @@ export function createFish({ config, bounds, tank }) {
     margin: config.fish.wallMargin,
   });
 
-  const capacity = allSpecies.reduce((sum, s) => sum + s.count, 0);
+  const capacity = allSpecies.reduce((sum, s) => sum + s.limit, 0);
   const state = createFishState(capacity);
 
   let offset = 0;
@@ -36,13 +48,13 @@ export function createFish({ config, bounds, tank }) {
     const school = createSchool({
       species,
       speciesIndex: index,
-      state: sliceFishState(state, offset, species.count),
+      state: sliceFishState(state, offset, species.limit),
       space,
       water: tank.water,
       // Salts from 100 up, clear of the tank's own streams.
       random: createStream(config.tank.seed, 100 + index),
     });
-    offset += species.count;
+    offset += species.limit;
     return school;
   });
 
@@ -55,11 +67,12 @@ export function createFish({ config, bounds, tank }) {
   group.add(food.mesh);
 
   /** The school a global fish index belongs to. */
-  const schoolOf = (index) => schools.find((s) => index >= s.offset && index < s.offset + s.count);
+  const schoolOf = (index) => schools.find((s) => index >= s.offset && index < s.offset + s.capacity);
 
   return {
     group,
     schools,
+    species: allSpecies,
     space,
     state,
     boids,
@@ -73,6 +86,19 @@ export function createFish({ config, bounds, tank }) {
       for (const school of schools) school.update(simDt);
     },
 
+    /** Fish of species `s` in the tank, and how many it may hold. */
+    countOf: (s) => schools[s].count,
+    limitOf: (s) => schools[s].capacity,
+    get total() {
+      return schools.reduce((sum, school) => sum + school.count, 0);
+    },
+
+    /** Drops up to `n` fish of species `s` in through the surface; returns the entry points. */
+    add: (s, n) => schools[s].add(n),
+
+    /** Takes up to `n` fish of species `s` out; returns their global indices. */
+    remove: (s, n) => schools[s].remove(n),
+
     /** Scares the fish around a point (a knock on the glass). */
     startle(point, strength = 1) {
       return boids.startle(point.x, point.y, point.z, strength);
@@ -83,7 +109,7 @@ export function createFish({ config, bounds, tank }) {
       return out.fromArray(state.position, index * 3);
     },
 
-    /** Outlines one fish (the one the camera follows), or none with -1. */
+    /** Outlines one fish (the one the camera follows). */
     highlight(index, on) {
       const school = schoolOf(index);
       school?.setHighlight(index - school.offset, on);
@@ -91,13 +117,14 @@ export function createFish({ config, bounds, tank }) {
 
     /** What the fish card shows about fish `index`. */
     describe(index) {
-      const school = schoolOf(index);
+      const { species } = schoolOf(index);
       return {
         name: fishName(config.tank.seed, index),
-        species: school.species.name,
-        blurb: school.species.blurb,
-        color: school.species.look.signature,
+        species: species.name,
+        blurb: species.blurb,
+        color: species.look.signature,
         size: state.size[index],
+        mood: moodOf(species, state.hunger[index], state.activity[index]),
       };
     },
   };

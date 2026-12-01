@@ -9,6 +9,7 @@ import { createFish } from './fish/index.js';
 import { createInteractions } from './interact/index.js';
 import { createTankBounds } from './tank/bounds.js';
 import { createTank } from './tank/index.js';
+import { createSpeciesPanel } from './ui/species-panel.js';
 import './styles.css';
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('scene'));
@@ -55,6 +56,27 @@ function start() {
   loop.on('update', (dt) => fish.update(dt));
 
   const interactions = createInteractions({ canvas, cameraRig, bounds, tank, fish, config });
+  loop.on('update', (dt) => interactions.update(dt));
+
+  const panel = createSpeciesPanel({
+    species: fish.species,
+    countOf: fish.countOf,
+    limitOf: fish.limitOf,
+    onAdd(s, n) {
+      const entries = fish.add(s, n);
+      interactions.splashIn(entries);
+      panel.refresh();
+      const { name } = fish.species[s];
+      panel.announce(`${entries.length} ${name}${entries.length === 1 ? '' : 's'} added. ${fish.countOf(s)} in the tank.`);
+    },
+    onRemove(s, n) {
+      const removed = fish.remove(s, n);
+      interactions.forget(removed);
+      panel.refresh();
+      const { name } = fish.species[s];
+      panel.announce(`${removed.length} ${name}${removed.length === 1 ? '' : 's'} removed. ${fish.countOf(s)} in the tank.`);
+    },
+  });
 
   let viewport = { width: canvas.clientWidth, height: canvas.clientHeight };
   const refreshViewport = () => {

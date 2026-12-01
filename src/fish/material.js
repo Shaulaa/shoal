@@ -33,6 +33,7 @@ export function createFishMaterial({ species, model, water }) {
     uFishPatternParams: { value: new Vector4() },
     uFishEye: { value: new Vector3(model.eye.z, model.eye.y, model.eye.radius) },
     uFishHalfHeight: { value: model.halfHeight },
+    uFishTailSpread: { value: species.shape.tail.spread },
     uFishGlow: { value: 0 },
     uFishFinGlow: { value: 0 },
   };

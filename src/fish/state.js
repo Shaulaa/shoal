@@ -19,6 +19,10 @@ export function createFishState(capacity) {
     wander: new Float32Array(capacity * 2), // slowly drifting steering bias (lateral, vertical)
     fear: new Float32Array(capacity), // 0 calm … 1+ panicking; decays back to 0
     fleeFrom: new Float32Array(capacity * 3), // where the scare came from
+    hunger: new Float32Array(capacity), // 0 full … 1 starving; rises slowly, eating lowers it
+    activity: new Uint8Array(capacity), // current behavior episode (see ACTIVITY in sim/boids.js)
+    timer: new Float32Array(capacity), // seconds left in the current episode
+    focus: new Int32Array(capacity), // fish this one is fixed on (the predator's mark), or -1
     species: new Uint8Array(capacity), // index into the species list
   };
 }

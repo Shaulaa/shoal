@@ -112,3 +112,46 @@ Boids alone: ~0.9 ms per step; most of it is the dense Neon Dart school's neighb
 | 1920×1080 | 59.8 | 17.0 ms | 6.4 ms | 1.6 / 2.3 ms |
 | 1280×720 | 60 (vsync) | 17.2 ms | 3.6 ms | 1.3 / 1.8 ms |
 | 390×844 (emulated) | 60 (vsync) | 17.1 ms | 1.8 ms | 1.1 / 1.4 ms |
+
+## Phase 5: Ecosystem (done, 2026-12-02)
+
+- **Hunger** per fish, rising at each species' metabolism (~7–10 min from full to starving) and dropping when it eats. Hungry fish sense food from further, chase harder and faster, are more restless, and beggars drift up towards the surface; fish below "full" ignore food entirely, even pellets drifting past their nose
+- **New species**, each with its own behavior episode (a timer-driven state per fish):
+  - Sand Sifter: bottom dweller that follows the sand, stops to root around (nose down, tail working) and grazes off hunger, eats only what reaches the bottom
+  - Velvet Loner: solitary, territorial spacing, stop-and-hover among the plants
+  - Ruby Spark: tiny, the tightest school in the tank
+- **Predator** (Shadowfin): big and slow; patrols, now and then stalks a small schooling fish and lunges. Prey fear it by distance, what it's doing (patrol < stalk < lunge) and their species' `predatorFear`; the fear spreads through schools like a knock. It never eats anything
+- **Species panel**: per-species counter always visible (top-left), opens into "Add fish" with − / + per species (steps of 10/5/2/1 by species), capped at each species' limit; new fish splash in from the surface; screen-reader announcements
+- Fish card shows a live mood (Full / Peckish / Hungry, Sifting the sand, Patrolling / Stalking / Lunging)
+- Fish state sized for every species' limit, so adding/removing fish never reallocates
+- New fragment patterns: diagonal stripes, red head with banded tail
+
+**Checks** (in the browser, simulating directly):
+
+- 5 unattended minutes: 0 boundary violations; predator lunged 10 times (about every 30 s); more than 30 fish panicking for 31 of 300 s; mean prey hunger 0.37 → 0.87
+- Personalities, 5-minute averages:
+
+| Species | Speed | Height (0 sand … 1 surface) | Nearest mate | Signature |
+| --- | --- | --- | --- | --- |
+| Ruby Spark | 0.87 | 0.54 | 0.16 | polarization 0.99, most frightened (8.6%) |
+| Neon Dart | 0.79 | 0.73 | 0.22 | compact school |
+| Ember Barb | 0.65 | 0.56 | 0.45 | looser groups |
+| Moon Disc | 0.36 | 0.53 | 0.82 | barely schools, ignores the predator (0.2%) |
+| Velvet Loner | 0.26 | 0.64 | 2.90 | hovering 34% of the time |
+| Sand Sifter | 0.18 | 0.15 | 1.26 | rooting in the sand 31% of the time |
+
+- Hunger vs. feeding (same pellets, same spot): full fish leave all 6 pellets alone; hunger 0.4 → 172 fish converge, eaten in 1.8 s; hunger 0.9 → 276 fish converge at a faster 1.34 units/s, eaten in 1.5 s
+- Panel (real clicks): +10 adds fish entering just below the surface; − / + disable at 0 and at the limit; Esc closes
+
+**FPS** (6 s sample):
+
+| Viewport | Fish | Avg FPS | GPU time (median) | Simulation (CPU, median / p95) |
+| --- | --- | --- | --- | --- |
+| 1920×1080 | 322 (start) | 60 (vsync) | 6.3 ms | 2.0 / 2.8 ms |
+| 1920×1080 | 553 (all at limit) | 60 (vsync) | 7.2 ms | 4.0 / 5.5 ms |
+| 1280×720 | 322 | 60 (vsync) | 3.6 ms | 1.5 / 2.1 ms |
+| 1280×720 | 553 | 60 (vsync) | 4.4 ms | 3.1 / 3.8 ms |
+| 390×844 (emulated) | 322 | 60 (vsync) | 1.7 ms | 1.7 / 2.2 ms |
+| 390×844 (emulated) | 553 | 60 (vsync) | 2.0 ms | 2.8 / 3.5 ms |
+
+Simulation cost grows faster than linearly when every species is at its limit (denser schools); Phase 7's adaptive mode should trim fish on slow phones.

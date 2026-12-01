@@ -8,8 +8,9 @@ const _point = new Vector3();
 
 /**
  * All fish of one species: a single InstancedMesh drawn from a slice of the
- * shared fish state. The boids move the fish; the school turns that state
- * into instance matrices and tail-beat data every frame.
+ * shared fish state. The slice holds `species.limit` fish; the first `count`
+ * are in the tank. The boids move them; the school turns that state into
+ * instance matrices and tail-beat data every frame, and adds or removes fish.
  *
  * @param {{
  *   species: import('./species.js').Species,
@@ -21,25 +22,57 @@ const _point = new Vector3();
  * }} deps
  */
 export function createSchool({ species, speciesIndex, state, space, water, random }) {
-  const { count, offset } = state;
-  const { position, velocity, forward, size, speed, phase, bank, cruise, wander } = state;
+  const capacity = state.count;
+  const { offset } = state;
+  const { position, velocity, forward, size, speed, phase, bank, cruise, wander, fear, hunger } = state;
   const model = createFishGeometry(species.shape);
   const { material, applySettings } = createFishMaterial({ species, model, water });
   const { geometry } = model;
 
   // x: wag phase, y: wag intensity. Rewritten every frame.
-  const swim = new InstancedBufferAttribute(new Float32Array(count * 2), 2).setUsage(DynamicDrawUsage);
+  const swim = new InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(DynamicDrawUsage);
   // x: hue shift, y: lightness, z: pattern seed, w: highlight (followed fish).
-  const variant = new InstancedBufferAttribute(new Float32Array(count * 4), 4);
+  const variant = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
   geometry.setAttribute('aSwim', swim);
   geometry.setAttribute('aVariant', variant);
 
-  const mesh = new InstancedMesh(geometry, material, count);
+  const mesh = new InstancedMesh(geometry, material, capacity);
   mesh.name = `school-${species.id}`;
   mesh.receiveShadow = true;
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   // Fish roam the whole tank; per-instance culling isn't worth the bookkeeping.
   mesh.frustumCulled = false;
+
+  let count = Math.min(species.count, capacity);
+  mesh.count = count;
+
+  /** Body, personality and starting moods of fish i (everything but where it is). */
+  function initFish(i) {
+    size[i] = random.range(species.size[0], species.size[1]);
+    cruise[i] = random.range(0.88, 1.12); // fish in a school aren't clones
+    phase[i] = random.range(0, TWO_PI);
+    wander.set([random.spread(1), random.spread(0.5)], i * 2);
+    bank[i] = 0;
+    fear[i] = 0;
+    hunger[i] = random.range(0.15, 0.6);
+    state.activity[i] = 0;
+    const every = species.boids.behavior?.every;
+    state.timer[i] = every ? random.range(every[0], every[1]) : 0;
+    state.focus[i] = -1;
+    state.species[i] = speciesIndex;
+    variant.setXYZW(i, random.spread(species.variation.hue), 1 + random.spread(species.variation.lightness), random.next(), 0);
+  }
+
+  /** Points fish i along (yaw, pitch) at its cruise speed. */
+  function aim(i, yaw, pitch) {
+    const fx = Math.sin(yaw) * Math.cos(pitch);
+    const fy = Math.sin(pitch);
+    const fz = Math.cos(yaw) * Math.cos(pitch);
+    forward.set([fx, fy, fz], i * 3);
+    const v = species.boids.cruiseSpeed * cruise[i];
+    velocity.set([fx * v, fy * v, fz * v], i * 3);
+    speed[i] = v / species.boids.maxSpeed;
+  }
 
   // --- Initial placement: loose clusters for schooling species ---------------
   // Group centers keep their distance from each other so clusters spread
@@ -62,8 +95,8 @@ export function createSchool({ species, speciesIndex, state, space, water, rando
     if (best) groupCenters.push({ ...best, yaw: random.range(0, TWO_PI) });
   }
 
-  for (let i = 0; i < count; i++) {
-    size[i] = random.range(species.size[0], species.size[1]);
+  for (let i = 0; i < capacity; i++) {
+    initFish(i);
     const clearance = size[i] * 0.5;
     let yaw = random.range(0, TWO_PI);
     let placed = false;
@@ -83,30 +116,7 @@ export function createSchool({ species, speciesIndex, state, space, water, rando
       _point.copy(space.center); // last resort; practically unreachable in an open tank
     }
     _point.toArray(position, i * 3);
-
-    const pitch = random.spread(0.12);
-    const fx = Math.sin(yaw) * Math.cos(pitch);
-    const fy = Math.sin(pitch);
-    const fz = Math.cos(yaw) * Math.cos(pitch);
-    forward.set([fx, fy, fz], i * 3);
-
-    // Personal cruise speed: fish in a school aren't clones.
-    cruise[i] = random.range(0.88, 1.12);
-    const v = species.boids.cruiseSpeed * cruise[i];
-    velocity.set([fx * v, fy * v, fz * v], i * 3);
-    speed[i] = v / species.boids.maxSpeed;
-    phase[i] = random.range(0, TWO_PI);
-    wander.set([random.spread(1), random.spread(0.5)], i * 2);
-    bank[i] = 0;
-    state.species[i] = speciesIndex;
-
-    variant.setXYZW(
-      i,
-      random.spread(species.variation.hue),
-      1 + random.spread(species.variation.lightness),
-      random.next(),
-      0,
-    );
+    aim(i, yaw, random.spread(0.12));
   }
 
   /**
@@ -159,9 +169,53 @@ export function createSchool({ species, speciesIndex, state, space, water, rando
     species,
     mesh,
     offset,
-    count,
+    capacity,
     state,
     applySettings,
+    /** Fish of this species currently in the tank. */
+    get count() {
+      return count;
+    },
+
+    /**
+     * Drops up to `n` new fish in through the surface, swimming down.
+     *
+     * @returns {Vector3[]} where each one entered the water
+     */
+    add(n) {
+      const entries = [];
+      for (let k = 0; k < n && count < capacity; k++) {
+        const i = count;
+        initFish(i);
+        const clearance = size[i] * 0.5;
+        const x = random.range(space.minX + clearance + 0.5, space.maxX - clearance - 0.5);
+        const z = random.range(space.minZ + clearance, space.maxZ - clearance);
+        position.set([x, space.maxY - clearance * 0.5, z], i * 3);
+        aim(i, random.range(0, TWO_PI), -0.45); // nose down into the tank
+        variant.needsUpdate = true;
+        count++;
+        entries.push(new Vector3(x, space.maxY, z));
+      }
+      mesh.count = count;
+      return entries;
+    },
+
+    /**
+     * Takes the last `n` fish out of the tank.
+     *
+     * @returns {number[]} global indices of the fish removed
+     */
+    remove(n) {
+      const removed = [];
+      for (let k = 0; k < n && count > 0; k++) {
+        count--;
+        variant.setW(count, 0); // drop a highlight it may have had
+        removed.push(offset + count);
+      }
+      variant.needsUpdate = true;
+      mesh.count = count;
+      return removed;
+    },
 
     /** Tail beat from current speed, then instance matrices. @param {number} dt seconds */
     update(dt) {
@@ -182,11 +236,6 @@ export function createSchool({ species, speciesIndex, state, space, water, rando
     setHighlight(i, on) {
       variant.setW(i, on ? 1 : 0);
       variant.needsUpdate = true;
-    },
-
-    /** Draws only the first `n` fish (debug: FPS at different counts). */
-    setVisibleCount(n) {
-      mesh.count = MathUtils.clamp(Math.round(n), 0, count);
     },
   };
 }

@@ -11,7 +11,8 @@ uniform vec3 uFishAccent2;
 uniform vec3 uFishFin;
 uniform vec3 uFishFinTip;
 uniform vec3 uFishIris;
-uniform float uFishPattern; // 0 stripe, 1 bars, 2 spots
+uniform float uFishPattern; // 0 stripe, 1 bars, 2 spots, 3 diagonal, 4 nose
+uniform float uFishTailSpread; // tail fin half-height at its tip (model space)
 uniform vec4 uFishPatternParams; // meaning depends on the pattern (see species.js)
 uniform vec3 uFishEye; // x: z, y: y, z: radius (model space)
 uniform float uFishHalfHeight;
@@ -80,12 +81,22 @@ void fishSurface( out vec3 albedo, out vec3 emissive, out float eye ) {
 			bar *= smoothstep( 0.1, 0.18, s ) * ( 1.0 - smoothstep( 0.74, 0.82, s ) );
 			bar *= smoothstep( -0.95, -0.45, h );
 			albedo = mix( albedo, uFishAccent, bar );
-		} else {
+		} else if ( uFishPattern < 2.5 ) {
 			// Spots, laid out in model space so they stay round on the flank.
 			float d = fishCells( vec2( p.z, p.y ) * params.x + vFishVariant.z * 31.0 );
 			float spot = 1.0 - smoothstep( params.y, params.y + params.z, d );
 			spot *= smoothstep( 0.12, 0.22, s ) * smoothstep( -0.9, -0.5, h );
 			albedo = mix( albedo, uFishAccent, spot );
+		} else if ( uFishPattern < 3.5 ) {
+			// Diagonal stripes slanting back from the belly.
+			float x = s * params.x + h * params.w + vFishVariant.z * 0.2;
+			float stripe = 1.0 - smoothstep( params.y, params.y + params.z, abs( fract( x ) - 0.5 ) );
+			stripe *= smoothstep( 0.12, 0.2, s ) * ( 1.0 - smoothstep( 0.78, 0.86, s ) );
+			albedo = mix( albedo, uFishAccent, stripe * 0.9 );
+		} else {
+			// Red head fading out behind the gills.
+			float head = 1.0 - smoothstep( params.x - 0.06, params.x, s );
+			albedo = mix( albedo, uFishAccent, head * smoothstep( -0.95, -0.4, h ) );
 		}
 
 		albedo = fishHueShift( albedo, vFishVariant.x ) * vFishVariant.y;
@@ -102,6 +113,14 @@ void fishSurface( out vec3 albedo, out vec3 emissive, out float eye ) {
 		float rayFade = 1.0 - smoothstep( 0.4, 1.2, fwidth( rayCoord ) );
 		float rays = 1.0 - 0.18 * rayFade * ( 0.5 + 0.5 * sin( rayCoord ) );
 		albedo = mix( uFishFin, uFishFinTip, smoothstep( 0.45, 1.0, edge ) ) * rays;
+		if ( uFishPattern > 3.5 && part < 1.5 ) {
+			// Tail bands: a dark center streak and a dark band on each lobe.
+			float spread = mix( 0.03, uFishTailSpread, pow( edge, 0.75 ) );
+			float v = abs( p.y ) / spread;
+			float dark = 1.0 - smoothstep( 0.18, 0.26, v );
+			dark = max( dark, smoothstep( 0.5, 0.58, v ) * ( 1.0 - smoothstep( 0.82, 0.9, v ) ) );
+			albedo = mix( albedo, uFishAccent2, dark * smoothstep( 0.15, 0.35, edge ) );
+		}
 		albedo = fishHueShift( albedo, vFishVariant.x ) * vFishVariant.y;
 		emissive = albedo * uFishFinGlow;
 	}

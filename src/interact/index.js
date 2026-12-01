@@ -63,6 +63,19 @@ export function createInteractions({ canvas, cameraRig, bounds, tank, fish, conf
     sounds.knock();
   }
 
+  /** New fish splashing in through the surface (from the species panel). */
+  function splashIn(points) {
+    if (points.length === 0) return;
+    // Ripples keep only the last few; the most recent entries are the ones visible anyway.
+    for (const point of points.slice(-4)) tank.ripples.surface.add(point, UP);
+    sounds.plop();
+  }
+
+  /** Fish taken out of the tank: stop following one of them. */
+  function forget(indices) {
+    if (indices.includes(followed)) stopFollowing();
+  }
+
   const stopTaps = listenForTaps(canvas, settings, ({ x, y, pointerType }) => {
     const hit = picker.pick(x, y, pointerType, { exact: followed >= 0 });
 
@@ -105,13 +118,28 @@ export function createInteractions({ canvas, cameraRig, bounds, tank, fish, conf
   };
   window.addEventListener('keydown', onKey);
 
+  // The card's mood line (hungry, stalking…) follows the fish as it changes.
+  let moodClock = 0;
+
   return {
     /** What a tap at canvas pixel (x, y) would hit (also handy from the debug console). */
     pick: picker.pick,
     feed,
     knock,
+    splashIn,
+    forget,
     follow: startFollowing,
     unfollow: stopFollowing,
+
+    /** @param {number} dt seconds */
+    update(dt) {
+      if (followed < 0) return;
+      moodClock += dt;
+      if (moodClock < 0.4) return;
+      moodClock = 0;
+      card.setMood(fish.describe(followed).mood);
+    },
+
     dispose() {
       stopTaps();
       canvas.removeEventListener('pointermove', onPointerMove);

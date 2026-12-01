@@ -158,25 +158,31 @@ function addFishFolder(gui, fish, config, scene) {
   sim.add(helpers.obstacles, 'visible').name('show obstacles');
   sim.add(helpers.bounds, 'visible').name('show swim bounds');
 
-  const totals = { visible: 0 };
-  const recount = () => {
-    totals.visible = fish.schools.reduce((sum, school) => sum + school.mesh.count, 0);
-  };
-  recount();
-  sim.add(totals, 'visible').name('fish shown').listen().disable();
+  sim.add({ get total() { return fish.total; } }, 'total').name('fish in tank').listen().disable();
   sim.close();
+
+  // Ecosystem: hunger and its knobs, with a live average per species.
+  const eco = gui.addFolder('Ecosystem');
+  eco.add(config.sim, 'hungerScale', 0, 10, 0.1).name('hunger speed ×');
+  eco.add(config.sim, 'nutrition', 0, 1, 0.01).name('pellet nutrition');
+  eco.add(config.sim, 'fullBelow', 0, 0.5, 0.01).name('full below');
+  eco.add(config.sim, 'begLift', 0, 0.8, 0.01).name('begging lift');
+  fish.schools.forEach((school) => {
+    const avg = {
+      get hunger() {
+        let sum = 0;
+        for (let i = 0; i < school.count; i++) sum += school.state.hunger[i];
+        return school.count ? Number((sum / school.count).toFixed(2)) : 0;
+      },
+    };
+    eco.add(avg, 'hunger').name(`${school.species.name} hunger`).listen().disable();
+  });
+  eco.close();
 
   for (const school of fish.schools) {
     const { species } = school;
+    // Fish counts are changed from the species panel in the page itself.
     const folder = gui.addFolder(species.name);
-    const shown = { count: school.count };
-    folder
-      .add(shown, 'count', 0, school.count, 1)
-      .name('shown')
-      .onChange((n) => {
-        school.setVisibleCount(n);
-        recount();
-      });
 
     // Boids params are read every frame, so no apply step is needed.
     const b = species.boids;
@@ -197,6 +203,12 @@ function addFishFolder(gui, fish, config, scene) {
     boids.add(b, 'bankFactor', 0, 1, 0.01).name('bank factor');
     boids.add(b, 'maxBank', 0, 80, 1).name('max bank°');
     boids.add(b, 'maxPitch', 0, 80, 1).name('max pitch°');
+    boids.add(b, 'foodSense', 0, 8, 0.1).name('food sense');
+    boids.add(b, 'foodWeight', 0, 6, 0.05).name('food drive');
+    boids.add(b, 'skittish', 0, 3, 0.05).name('fear of knocks');
+    boids.add(b, 'predatorFear', 0, 3, 0.05).name('fear of predator');
+    boids.add(b, 'calmTime', 0.2, 10, 0.1).name('calm down (s)');
+    boids.add(b, 'hungerRate', 0, 0.05, 0.0005).name('hunger / s');
 
     const apply = () => school.applySettings();
     const look = folder.addFolder('Swim & look');

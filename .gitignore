@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+.vercel/
+
+# Planning docs (kept local, never committed)
+PRD*.md
+
+# Browser-test artifacts (Playwright MCP screenshots/snapshots)
+.playwright-mcp/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

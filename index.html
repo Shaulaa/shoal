@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#040a0d" />
+    <meta name="description" content="Shoal, a living aquarium: procedural fish schooling in your browser." />
+    <title>Shoal · a living aquarium</title>
+  </head>
+  <body>
+    <canvas id="scene" role="img" aria-label="A 3D aquarium"></canvas>
+
+    <div id="fallback" class="fallback" hidden>
+      <p class="fallback__title">The aquarium needs WebGL</p>
+      <p class="fallback__body">
+        Your browser or device couldn't start 3D graphics. Try a recent version of Chrome, Firefox,
+        Safari or Edge, and make sure hardware acceleration is turned on.
+      </p>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

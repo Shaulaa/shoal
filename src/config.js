@@ -1,0 +1,137 @@
+/**
+ * Central home for values that get tweaked often (PRD §7: don't hardcode).
+ * The debug panel (?debug) edits this object live.
+ *
+ * Units: 1 world unit ≈ 10 cm. The tank stands on y = 0, centered on x/z,
+ * with its front glass facing +z (towards the default camera).
+ * Angles are in degrees here for readability; code converts them.
+ */
+export const config = {
+  tank: {
+    width: 12, // x, ~120 cm
+    height: 6, // y, ~60 cm
+    depth: 5, // z, ~50 cm
+    glassThickness: 0.08,
+    sandDepth: 0.8, // average sand height above the glass floor
+    waterGap: 0.4, // distance from the water surface down from the top rim
+    seed: 20261201, // same seed, same aquascape
+  },
+
+  scene: {
+    background: '#040a0d', // the dark room around the tank
+  },
+
+  renderer: {
+    // Upper bound for devicePixelRatio. Phase 7 will lower it adaptively on slow devices.
+    maxPixelRatio: 2,
+    exposure: 1,
+  },
+
+  water: {
+    color: '#1f7d8c', // haze color, the main "water color" knob
+    density: 0.1, // haze per unit of water crossed
+    depthDarkening: 0.07, // light falloff per unit below the surface
+    rippleStrength: 0.35,
+  },
+
+  glass: {
+    tint: '#2e5a4f',
+    opacity: 0.04, // how much the glass dims the view looking straight through
+    edgeColor: '#8fd0b8',
+    edgeOpacity: 0.75,
+  },
+
+  // The room reflected in the glass and the water surface.
+  room: {
+    color: '#1a2327',
+    lightColor: '#d9eef0',
+    reflection: 1,
+  },
+
+  lighting: {
+    lampColor: '#fff3dd',
+    lampIntensity: 2.6,
+    lampDirection: [0.25, 1, 0.35], // towards the lamp, from the tank center
+    ambientSky: '#7cc6d4',
+    ambientGround: '#3b3122',
+    ambientIntensity: 0.55,
+    shadows: true,
+    shadowMapSize: 2048,
+  },
+
+  sand: {
+    colorLight: '#e6d3a8',
+    colorDark: '#a68a5f',
+    slope: 0.5, // how much higher the back is than the front
+    duneHeight: 0.22,
+    rippleHeight: 0.03,
+    segmentsPerUnit: 16,
+    grain: 0.16,
+    grainFrequency: 22,
+  },
+
+  hardscape: {
+    rockDark: '#4b4741',
+    rockLight: '#8c867b',
+    moss: '#4f6b2c',
+    mossAmount: 0.7,
+    rockDetail: 14, // icosahedron subdivisions per rock
+    coralDetail: 44,
+    pebbleColors: ['#8a8378', '#b5aa96', '#5e5a52', '#d8d0c0', '#7a6650'],
+  },
+
+  seaweed: {
+    swayStrength: 0.12, // tip displacement per unit of blade height
+    swaySpeed: 1,
+    currentAngle: 20, // direction of the slow current, degrees around y
+    translucency: 0.45, // lamp light glowing through the blades
+    // [root color, tip color]
+    palettes: {
+      green: ['#1f5221', '#9ad24f'],
+      olive: ['#334018', '#c2c25c'],
+      red: ['#561c16', '#e0673f'],
+    },
+  },
+
+  // Global fish settings; per-species looks and motion live in fish/species.js.
+  fish: {
+    wallMargin: 0.25, // open water keeps this far from glass, sand and surface
+    idleSpeed: [0.15, 0.55], // Phase 2 fish hover in place at these (normalized) speeds
+    speedScale: 1, // debug: scales every fish's speed, to see the wag follow it
+  },
+
+  surroundings: {
+    backdropTop: '#3a9db3',
+    backdropBottom: '#0a2b3d',
+    cabinetColor: '#17120e',
+  },
+
+  camera: {
+    fov: 40, // vertical FOV on landscape screens
+    portraitFov: 58, // vertical FOV blended in on tall (portrait) screens
+    near: 0.1,
+    far: 200,
+
+    // Default framing
+    homePolar: 78, // 90 = level with the tank center, smaller = looking down
+    homeAzimuth: 0, // 0 = straight at the front glass
+    fitPadding: 1.08, // breathing room around the tank when framing it
+    // On portrait screens frame only this fraction of the tank width; fitting all
+    // of it leaves a thin strip on phones. The sides are an orbit away.
+    portraitWidthFit: 0.6,
+    maxDistanceFactor: 1.6, // how far past the framing distance the user may zoom out
+
+    // Orbit limits
+    minAzimuth: -75,
+    maxAzimuth: 75,
+    minPolar: 8,
+    maxPolar: 115, // hard cap; the sand-level clamp usually kicks in before this
+    glassMargin: 0.35, // closest the lens may get to the outside of the glass
+    floorMargin: 0.15, // the camera never drops below sand level + this
+
+    // Feel
+    damping: 0.08,
+    rotateSpeed: 0.6,
+    zoomSpeed: 0.8,
+  },
+};

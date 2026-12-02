@@ -113,5 +113,17 @@ export function createFishMaterial({ species, model, water }) {
   }
 
   applySettings();
-  return { material, applySettings };
+  return {
+    material,
+    applySettings,
+    /**
+     * Some species glow at night: their emissive pattern brightens as night
+     * falls. Fins only look translucent because the lamp shines through them,
+     * so that fades with the light.
+     */
+    setNight(night) {
+      uniforms.uFishGlow.value = species.look.glow + night * (species.look.nightGlow ?? 0);
+      uniforms.uFishFinGlow.value = species.look.finGlow * (1 - 0.8 * night);
+    },
+  };
 }

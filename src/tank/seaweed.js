@@ -168,5 +168,5 @@ export function createSeaweed({ layout, settings, bounds, random, sand, water, o
   }
 
   applySettings();
-  return { mesh, applySettings };
+  return { mesh, uniforms: swayUniforms, applySettings };
 }

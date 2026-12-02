@@ -59,7 +59,9 @@ export function createFish({ config, bounds, tank }) {
   });
 
   const food = createFood({ settings: config.food, space, surfaceY: bounds.surfaceY, water: tank.water });
-  const boids = createBoids({ state, schools, space, food, settings: config.sim });
+  // Conditions the fish react to (set by the day/night cycle).
+  const environment = { night: 0 };
+  const boids = createBoids({ state, schools, space, food, environment, settings: config.sim });
 
   const group = new Group();
   group.name = 'fish';
@@ -98,6 +100,12 @@ export function createFish({ config, bounds, tank }) {
 
     /** Takes up to `n` fish of species `s` out; returns their global indices. */
     remove: (s, n) => schools[s].remove(n),
+
+    /** 0 day … 1 night: schools huddle and slow down, some species glow. */
+    setNight(night) {
+      environment.night = night;
+      for (const school of schools) school.setNight(night);
+    },
 
     /** Scares the fish around a point (a knock on the glass). */
     startle(point, strength = 1) {

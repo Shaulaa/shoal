@@ -32,6 +32,10 @@ export const config = {
     density: 0.1, // haze per unit of water crossed
     depthDarkening: 0.07, // light falloff per unit below the surface
     rippleStrength: 0.35,
+    causticStrength: 0.9, // extra lamp light in the brightest caustic lines (1 = double)
+    causticScale: 0.85, // caustic cells per world unit
+    causticSpeed: 0.6,
+    causticResolution: 512, // px of the tileable caustic texture redrawn each frame
   },
 
   glass: {
@@ -117,6 +121,34 @@ export const config = {
     nutrition: 0.35, // hunger one pellet takes away
     fullBelow: 0.12, // fish this full ignore food
     begLift: 0.25, // how far up a starving fish's depth band moves (share of the water column)
+    nightTightness: 0.7, // extra alignment and cohesion at full night (0.7 = +70%)
+    nightCalm: 0.25, // slower cruising at full night
+  },
+
+  // Light shafts, bubbles, specks and the day/night cycle (fx/atmosphere.js).
+  // Daytime looks come from the sections above; `night` holds what they fade to.
+  atmosphere: {
+    followClock: true, // use the visitor's local time of day
+    hour: 12, // time of day used when followClock is off (debug)
+    dawn: [5.5, 7.5], // hours: night → day
+    dusk: [18, 20.5], // hours: day → night
+    rays: { count: 9, strength: 0.32, moonStrength: 0.05, color: '#cfe9e6' },
+    bubbles: { streamCount: 60, trickleCount: 9 },
+    dust: { count: 450, size: [0.012, 0.028], brightness: 0.9, color: '#d8efe9' },
+    night: {
+      lampColor: '#8aa6e0', // moonlight
+      lampIntensity: 0.4,
+      ambientSky: '#29466f',
+      ambientIntensity: 0.2,
+      waterColor: '#0a2c40',
+      backdropTop: '#123a57',
+      backdropBottom: '#030f18',
+      roomLight: 0.12, // reflections of the room's lights, relative to day
+      glassTint: 0.25, // glass edge tint, relative to day
+      seaweedTranslucency: 0.1,
+      dustBrightness: 0.35,
+      bubbleBrightness: 0.55,
+    },
   },
 
   food: {
@@ -145,6 +177,7 @@ export const config = {
   audio: {
     effects: true, // knock and plop sounds on interaction
     volume: 0.5,
+    ambientVolume: 0.4, // water and bubbles; off until the visitor turns it on
   },
 
   surroundings: {

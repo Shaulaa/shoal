@@ -46,4 +46,9 @@ export const layout = {
     count: 80,
     nearRocks: 0.65, // share of pebbles scattered around rock bases
   },
+
+  // Air stone tucked behind the right-hand rocks; its bubbles rise over them.
+  aerator: { u: 0.33, v: -0.45 },
+  // Rocks (indices into `rocks`) that leak a thin trickle of bubbles from the top.
+  bubblingRocks: [0, 3],
 };

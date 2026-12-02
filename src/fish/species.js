@@ -75,6 +75,7 @@ export const species = [
       iris: '#d8e3e6',
       signature: '#3fe6ff', // the species' color in the UI (fish card, panels)
       glow: 0.9, // the stripe emits light
+      nightGlow: 1.6, // extra glow at night: the stripe stands out in the dark
       finGlow: 0.2,
       roughness: 0.35,
     },
@@ -466,6 +467,7 @@ export const species = [
       iris: '#e3342f',
       signature: '#ff5a4f',
       glow: 0,
+      nightGlow: 0.8, // the red head glows after dark
       finGlow: 0.2,
       roughness: 0.3,
     },

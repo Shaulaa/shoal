@@ -18,11 +18,12 @@ const FPS_WINDOW_MS = 2000;
  *   tank: ReturnType<typeof import('../tank/index.js').createTank>,
  *   fish: ReturnType<typeof import('../fish/index.js').createFish>,
  *   interactions: ReturnType<typeof import('../interact/index.js').createInteractions>,
+ *   atmosphere: ReturnType<typeof import('../fx/atmosphere.js').createAtmosphere>,
  *   config: typeof import('../config.js').config,
  *   refreshViewport: () => void,
  * }} deps
  */
-export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, interactions, config, refreshViewport }) {
+export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, interactions, atmosphere, config, refreshViewport }) {
   const stats = new Stats();
   stats.dom.classList.add('debug-stats');
   document.body.appendChild(stats.dom);
@@ -53,6 +54,9 @@ export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, inter
   });
 
   const gui = new GUI({ title: 'Shoal debug' });
+  // Scroll inside the panel rather than covering the sound button in the corner below it.
+  gui.domElement.style.maxHeight = 'calc(100dvh - 84px)';
+  gui.domElement.style.overflowY = 'auto';
   // On phones the panel would cover the tank; start collapsed (tap the title to open).
   if (window.matchMedia('(max-width: 600px)').matches) gui.close();
 
@@ -135,9 +139,10 @@ export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, inter
 
   addFishFolder(gui, fish, config, scene);
   addInteractionFolder(gui, config);
+  addAtmosphereFolder(gui, config, atmosphere, tank);
 
   // Handle for poking at the scene from the browser console (debug mode only).
-  window.shoal = { renderer, scene, cameraRig, tank, fish, interactions, config };
+  window.shoal = { renderer, scene, loop, cameraRig, tank, fish, interactions, atmosphere, config };
 
   return { gui, stats };
 }
@@ -225,6 +230,23 @@ function addFishFolder(gui, fish, config, scene) {
     look.close();
     folder.close();
   }
+}
+
+/** Day/night (with a manual clock for checking both), caustics, rays, dust. */
+function addAtmosphereFolder(gui, config, atmosphere, tank) {
+  const a = config.atmosphere;
+  const folder = gui.addFolder('Atmosphere');
+  folder.add(a, 'followClock').name('follow local clock');
+  folder.add(a, 'hour', 0, 24, 0.1).name('hour (clock off)');
+  folder.add({ get night() { return Number(atmosphere.state.night.toFixed(2)); } }, 'night').name('night (0…1)').listen().disable();
+  folder.add(config.water, 'causticStrength', 0, 3, 0.05).name('caustic strength').onChange(tank.applySettings.water);
+  folder.add(config.water, 'causticScale', 0.2, 3, 0.05).name('caustic scale').onChange(tank.applySettings.water);
+  folder.add(config.water, 'causticSpeed', 0, 3, 0.05).name('caustic speed').onChange(tank.applySettings.water);
+  folder.add(a.rays, 'strength', 0, 1.5, 0.01).name('god rays');
+  folder.add(a.dust, 'brightness', 0, 3, 0.05).name('dust brightness');
+  folder.add(config.sim, 'nightTightness', 0, 2, 0.05).name('night school tightness');
+  folder.add(config.audio, 'ambientVolume', 0, 1, 0.05).name('ambient volume');
+  folder.close();
 }
 
 /** Food, knocks, follow camera and sound. Values are read live where they're used. */

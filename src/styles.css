@@ -358,6 +358,46 @@ body {
   cursor: default;
 }
 
+/* --- Ambient sound toggle -------------------------------------------- */
+.sound-toggle {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgb(143 185 193 / 0.18);
+  border-radius: 50%;
+  background: rgb(6 20 26 / 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.sound-toggle:hover {
+  color: var(--ink);
+  border-color: rgb(143 185 193 / 0.4);
+}
+
+.sound-toggle[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.sound-toggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* On narrow screens the fish card spans the bottom; lift the button above it. */
+@media (max-width: 480px) {
+  body:has(.fish-card:not([hidden])) .sound-toggle {
+    bottom: calc(110px + env(safe-area-inset-bottom));
+  }
+}
+
 /* stats.js would sit under the species panel; move it to the bottom-left. */
 .debug-stats {
   top: auto !important;

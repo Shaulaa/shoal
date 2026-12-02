@@ -96,7 +96,9 @@ void fishSurface( out vec3 albedo, out vec3 emissive, out float eye ) {
 		} else {
 			// Red head fading out behind the gills.
 			float head = 1.0 - smoothstep( params.x - 0.06, params.x, s );
-			albedo = mix( albedo, uFishAccent, head * smoothstep( -0.95, -0.4, h ) );
+			head *= smoothstep( -0.95, -0.4, h );
+			albedo = mix( albedo, uFishAccent, head );
+			emissive += uFishAccent * head * uFishGlow;
 		}
 
 		albedo = fishHueShift( albedo, vFishVariant.x ) * vFishVariant.y;

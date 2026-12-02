@@ -42,10 +42,11 @@ function writeClamped(out, o, x, y, z, max) {
  *   schools: { species: import('../fish/species.js').Species, offset: number, count: number }[],
  *   space: ReturnType<typeof import('./space.js').createSwimSpace>,
  *   food: ReturnType<typeof import('./food.js').createFood>,
+ *   environment: { night: number },
  *   settings: typeof import('../config.js').config.sim,
  * }} deps
  */
-export function createBoids({ state, schools, space, food, settings }) {
+export function createBoids({ state, schools, space, food, environment, settings }) {
   const { capacity, position, velocity, forward, size, speed, bank, cruise, wander, fear, fleeFrom } = state;
   const { hunger, activity, timer, focus } = state;
   const speciesOf = state.species;
@@ -372,14 +373,16 @@ export function createBoids({ state, schools, space, food, settings }) {
       }
     }
 
-    const social = calm * (1 - hunting * 0.6);
-    const baseCruise = b.cruiseSpeed * cruise[i];
+    // At night schools huddle closer and everyone slows down.
+    const night = environment.night;
+    const social = calm * (1 - hunting * 0.6) * (1 + settings.nightTightness * night);
+    const baseCruise = b.cruiseSpeed * cruise[i] * (1 - settings.nightCalm * night);
     const cruiseSpeed = Math.max(baseCruise * pace * (1 + scared * settings.panicSpeed), huntSpeed);
 
     // Separation scales with the calm cruise speed, not the hunting dash: otherwise
     // a crowd converging on a pellet pushes itself apart and nobody gets to eat.
-    // Feeding fish jostle closer than usual.
-    const spacing = b.separationWeight * baseCruise * (1 - hunting * 0.5);
+    // Feeding fish jostle closer than usual, and so do schools at night.
+    const spacing = b.separationWeight * baseCruise * (1 - hunting * 0.5) * (1 - 0.3 * night);
     let ax = sepX * spacing;
     let ay = sepY * spacing;
     let az = sepZ * spacing;
@@ -408,7 +411,7 @@ export function createBoids({ state, schools, space, food, settings }) {
     const w = i * 2;
     wander[w] = Math.max(-1, Math.min(1, wander[w] + (random() - 0.5) * 3 * frameDt));
     wander[w + 1] = Math.max(-1, Math.min(1, wander[w + 1] + (random() - 0.5) * 2 * frameDt));
-    const wanderForce = b.wanderWeight * baseCruise * roam;
+    const wanderForce = b.wanderWeight * baseCruise * roam * (1 - 0.4 * night);
     // Right vector = up × forward (flattened).
     const rLen = Math.hypot(fz, fx) || 1;
     ax += (fz / rLen) * wander[w] * wanderForce;

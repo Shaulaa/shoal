@@ -57,5 +57,5 @@ export function createLighting({ bounds, settings, onShadowsDirty }) {
   group.add(lamp, lamp.target, ambient);
 
   applySettings();
-  return { group, applySettings };
+  return { group, lamp, ambient, applySettings };
 }

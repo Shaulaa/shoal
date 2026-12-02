@@ -129,5 +129,5 @@ export function createGlass({ bounds, settings, room, water }) {
   }
 
   applySettings();
-  return { group, ripples, applySettings };
+  return { group, ripples, uniforms, applySettings };
 }

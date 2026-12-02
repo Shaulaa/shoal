@@ -155,3 +155,30 @@ Boids alone: ~0.9 ms per step; most of it is the dense Neon Dart school's neighb
 | 390×844 (emulated) | 553 | 60 (vsync) | 2.0 ms | 2.8 / 3.5 ms |
 
 Simulation cost grows faster than linearly when every species is at its limit (denser schools); Phase 7's adaptive mode should trim fish on slow phones.
+
+## Phase 6: Atmosphere (done, 2026-12-02)
+
+- **Caustics** on everything lit (sand, rocks, corals, plants, fish): a tileable Voronoi pattern rendered each frame into a 512² mipmapped texture, projected from the surface along the lamp direction and applied as a multiplier on the lamp's light inside three's directional-light loop, so shadows, N·L and night dimming apply for free; deeper surfaces read a blurrier mip
+- **God rays**: 9 additive billboard shafts hanging from the surface along the light, swaying and flickering, faded by water haze and when seen end-on
+- **Bubbles** from an air stone (with an airline tube up the back glass) and thin trickles from two rocks; **dust**: 450 drifting specks. Both move entirely in the vertex shader (no CPU state)
+- **Day/night** following the visitor's local clock (dawn 5:30–7:30, dusk 18:00–20:30): moonlit lamp, darker bluer water and backdrop, dimmed room reflections, glass and fin translucency; schools huddle closer and slow down; Neon Dart stripes and Ruby Spark heads glow
+- **Ambient sound** (synthesized: water wash, air-stone fizz, random bubble blips), off by default, speaker button bottom-right; pauses in background tabs
+
+**Performance fix along the way:** computing caustics per pixel (two Voronoi layers on every lit fragment, fish overlaps included) took the 1080p scene from 6.3 to 14.4 ms of GPU and dipped below 60 fps. Rendering the pattern once into a small tileable texture brought it back to ~9 ms with 553 fish.
+
+**Checks:**
+
+- Clock: browser at 04:xx → cycle 4.49 h, night 1.0
+- Night huddling (60 s each, no predator): nearest mate Neon 0.225 → 0.200, Barb 0.425 → 0.365, Spark 0.134 → 0.113; slower cruising
+- Sound: no AudioContext before the first click; on → running context, wash + fizz loops and bubble blips, `aria-pressed` true; off → loops faded and stopped, no new voices
+- No WebGL errors (draw calls wrapped with `getError()` from page load on, day and night)
+- Screenshots reviewed from the front, above, below, the side and close-up, day, dusk and night, desktop and phone
+
+**FPS** (1920×1080, debug overlays hidden, daytime = heaviest, 5 s):
+
+| Fish | Avg FPS | Frames > 20 ms | CPU per frame (median / p95) | Simulation | GPU, main scene |
+| --- | --- | --- | --- | --- | --- |
+| 322 | 60 (vsync) | 0 of 299 | 4.8 / 6.2 ms | 3.1 ms | not measured separately |
+| 553 | 60 (vsync) | 0 of 299 | 7.1 / 8.5 ms | 5.5 ms | 9.2 ms |
+
+1280×720 and 390×844 (emulated) also hold 60. Note: the lil-gui panel's live readouts cost a few ms per frame on their own; earlier phases measured with it open, so those numbers are slightly pessimistic.

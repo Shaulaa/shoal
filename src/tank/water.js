@@ -1,6 +1,8 @@
-import { BackSide, BoxGeometry, Color, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
+import { BackSide, BoxGeometry, Color, Mesh, PlaneGeometry, ShaderChunk, ShaderMaterial, Vector3 } from 'three';
 
+import { CAUSTIC_CELLS_PER_TILE, createCausticsMap } from '../fx/caustics.js';
 import { createRipples } from '../fx/ripples.js';
+import causticsGlsl from '../shaders/caustics.glsl?raw';
 import noiseGlsl from '../shaders/noise.glsl?raw';
 import rippleGlsl from '../shaders/ripple.glsl?raw';
 import roomGlsl from '../shaders/room.glsl?raw';
@@ -16,6 +18,17 @@ export const RENDER_ORDER = {
   waterSurface: 3,
   glassFront: 4,
 };
+
+// The lamp is the scene's only directional light. Caustics multiply its light
+// right after three computes it, so shadows and N·L apply to them for free.
+const LAMP_HOOK = 'getDirectionalLightInfo( directionalLight, directLight );';
+if (!ShaderChunk.lights_fragment_begin.includes(LAMP_HOOK)) {
+  throw new Error('Shoal: three.js lights chunk changed; update the caustics hook in tank/water.js.');
+}
+const LIGHTS_WITH_CAUSTICS = ShaderChunk.lights_fragment_begin.replace(
+  LAMP_HOOK,
+  `${LAMP_HOOK}\n\t\tdirectLight.color *= waterCaustics;`,
+);
 
 // World position after skinning/instancing, for the fragment-side water fog.
 const WORLD_POSITION_VERTEX = /* glsl */ `
@@ -36,6 +49,8 @@ const WORLD_POSITION_VERTEX = /* glsl */ `
  * }} deps
  */
 export function createWater({ bounds, settings, room }) {
+  const caustics = createCausticsMap({ size: settings.causticResolution });
+
   // Shared by reference with every material that sits in (or is seen through) the water.
   const uniforms = {
     uTime: { value: 0 },
@@ -45,6 +60,10 @@ export function createWater({ bounds, settings, room }) {
     uWaterDensity: { value: 0 },
     uSurfaceY: { value: bounds.surfaceY },
     uDepthDarkening: { value: 0 },
+    uCausticMap: { value: caustics.texture },
+    uCausticStrength: { value: 0 },
+    uCausticTile: { value: 1 },
+    uLightDir: { value: new Vector3(0, 1, 0) },
   };
 
   /**
@@ -64,7 +83,14 @@ export function createWater({ bounds, settings, room }) {
         .replace('#include <common>', '#include <common>\nvarying vec3 vWaterWorldPos;')
         .replace('#include <fog_vertex>', `#include <fog_vertex>\n${WORLD_POSITION_VERTEX}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vWaterWorldPos;\n${noiseGlsl}\n${waterGlsl}`)
+        .replace(
+          '#include <common>',
+          `#include <common>\nvarying vec3 vWaterWorldPos;\n${noiseGlsl}\n${waterGlsl}\n${causticsGlsl}`,
+        )
+        .replace(
+          '#include <lights_fragment_begin>',
+          `float waterCaustics = causticLight( vWaterWorldPos );\n${LIGHTS_WITH_CAUSTICS}`,
+        )
         // Before tone mapping, so haze and lighting share one color space.
         .replace(
           '#include <opaque_fragment>',
@@ -123,6 +149,8 @@ export function createWater({ bounds, settings, room }) {
     uniforms.uWaterColor.value.set(settings.color);
     uniforms.uWaterDensity.value = settings.density;
     uniforms.uDepthDarkening.value = settings.depthDarkening;
+    uniforms.uCausticStrength.value = settings.causticStrength;
+    uniforms.uCausticTile.value = CAUSTIC_CELLS_PER_TILE / settings.causticScale;
     surfaceUniforms.uRippleStrength.value = settings.rippleStrength;
   }
 
@@ -137,6 +165,11 @@ export function createWater({ bounds, settings, room }) {
     /** @param {number} elapsed seconds */
     update(elapsed) {
       uniforms.uTime.value = elapsed;
+    },
+
+    /** Redraws this frame's caustic pattern. Call before rendering the scene. */
+    renderCaustics(renderer) {
+      caustics.render(renderer, uniforms.uTime.value * settings.causticSpeed);
     },
   };
 }

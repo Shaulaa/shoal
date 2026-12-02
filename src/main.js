@@ -1,14 +1,17 @@
 import { Color, Scene } from 'three';
 
+import { createAmbience } from './audio/ambience.js';
 import { config } from './config.js';
 import { createCameraRig } from './core/camera.js';
 import { createLoop } from './core/loop.js';
 import { applyViewportSize, createRenderer } from './core/renderer.js';
 import { observeResize } from './core/resize.js';
 import { createFish } from './fish/index.js';
+import { createAtmosphere } from './fx/atmosphere.js';
 import { createInteractions } from './interact/index.js';
 import { createTankBounds } from './tank/bounds.js';
 import { createTank } from './tank/index.js';
+import { createSoundToggle } from './ui/sound-toggle.js';
 import { createSpeciesPanel } from './ui/species-panel.js';
 import './styles.css';
 
@@ -52,11 +55,27 @@ function start() {
 
   const loop = createLoop({ renderer, scene, camera: cameraRig.camera });
   loop.on('update', (dt) => cameraRig.update(dt));
-  loop.on('update', (dt, elapsed) => tank.update(dt, elapsed));
+  loop.on('update', (dt, elapsed) => {
+    tank.update(dt, elapsed);
+    tank.water.renderCaustics(renderer);
+  });
   loop.on('update', (dt) => fish.update(dt));
+
+  const atmosphere = createAtmosphere({ config, bounds, tank, fish });
+  scene.add(atmosphere.group);
+  loop.on('update', () => atmosphere.update());
 
   const interactions = createInteractions({ canvas, cameraRig, bounds, tank, fish, config });
   loop.on('update', (dt) => interactions.update(dt));
+
+  const ambience = createAmbience(config.audio);
+  createSoundToggle({
+    onChange(wanted) {
+      if (wanted) return ambience.start();
+      ambience.stop();
+      return false;
+    },
+  });
 
   const panel = createSpeciesPanel({
     species: fish.species,
@@ -82,6 +101,7 @@ function start() {
   const refreshViewport = () => {
     applyViewportSize(renderer, { ...viewport, maxPixelRatio: config.renderer.maxPixelRatio });
     cameraRig.setAspect(viewport.width / viewport.height);
+    atmosphere.resize(renderer.domElement.height, cameraRig.camera.fov);
   };
   observeResize(canvas, (size) => {
     viewport = size;
@@ -93,7 +113,7 @@ function start() {
   // Debug tooling (lil-gui, stats.js) lives in its own chunk, fetched only with ?debug.
   if (new URLSearchParams(window.location.search).has('debug')) {
     import('./core/debug.js').then(({ setupDebug }) =>
-      setupDebug({ renderer, scene, loop, cameraRig, tank, fish, interactions, config, refreshViewport }),
+      setupDebug({ renderer, scene, loop, cameraRig, tank, fish, interactions, atmosphere, config, refreshViewport }),
     );
   }
 }

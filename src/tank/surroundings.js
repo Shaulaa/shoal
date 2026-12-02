@@ -54,5 +54,5 @@ export function createSurroundings({ bounds, settings }) {
   }
 
   applySettings();
-  return { group, applySettings };
+  return { group, backdropUniforms, applySettings };
 }

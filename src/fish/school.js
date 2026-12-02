@@ -26,7 +26,7 @@ export function createSchool({ species, speciesIndex, state, space, water, rando
   const { offset } = state;
   const { position, velocity, forward, size, speed, phase, bank, cruise, wander, fear, hunger } = state;
   const model = createFishGeometry(species.shape);
-  const { material, applySettings } = createFishMaterial({ species, model, water });
+  const { material, applySettings, setNight } = createFishMaterial({ species, model, water });
   const { geometry } = model;
 
   // x: wag phase, y: wag intensity. Rewritten every frame.
@@ -172,6 +172,7 @@ export function createSchool({ species, speciesIndex, state, space, water, rando
     capacity,
     state,
     applySettings,
+    setNight,
     /** Fish of this species currently in the tank. */
     get count() {
       return count;

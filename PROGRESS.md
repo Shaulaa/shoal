@@ -183,7 +183,9 @@ Simulation cost grows faster than linearly when every species is at its limit (d
 
 1280×720 and 390×844 (emulated) also hold 60. Note: the lil-gui panel's live readouts cost a few ms per frame on their own; earlier phases measured with it open, so those numbers are slightly pessimistic.
 
-## Phase 7: Polish and release (built, 2026-12-02; deploy pending)
+## Phase 7: Polish and release (done, 2026-12-02)
+
+**Live: https://shoal-khaki.vercel.app** (Vercel project `shoal`, linked to GitHub: every push to `main` deploys to production)
 
 - **Loading screen**: static markup and inline styles in `index.html`, so it shows before any script loads (a small school of fish drifting over "Shoal · Filling the tank…"). Every shader is compiled up front with `renderer.compileAsync` (parallel where the browser supports it); the screen fades out after the first drawn frame. About 1.9 s from reload to gone on this laptop. If WebGL or start-up fails it gives way to the fallback message; without JavaScript a `<noscript>` message shows instead
 - **First-visit tips**: three in a row (feed, knock on the glass, follow a fish), each with a pulsing ring over the spot to tap: a point on the water surface, a point low on the front glass, and the fish that looks biggest on screen (tracked as it swims). A tip moves on when the visitor does it, in any order, or by itself after 10 s; tips pause while a fish is followed or the species panel is open. "Click" or "Tap" follows the pointer actually used. Skippable; shown once per browser (`localStorage`); replayable from the debug panel
@@ -209,5 +211,7 @@ Simulation cost grows faster than linearly when every species is at its limit (d
 | 1920×1080 | 553 | 60 (vsync) | 0 of 299 | 6.6–7.7 / 8.3–10 ms | 0 |
 | 390×844 @2× (emulated) | 322 | 60 (vsync) | 0 of 299 | not measured | 0 |
 | 390×844 @2× (emulated) | 553 | 60 (vsync) | 0 of 299 | not measured | 0 |
+
+**Deploy checks** (production, fresh browser contexts): page public (200) with absolute `og:url`/`og:image` on the production domain; hashed `/assets/*` served `immutable`, icons and the preview image revalidated; loading screen gone in 3.0 s (desktop 1440×900) and 2.5 s (emulated phone), tips start ("Click" / "Tap"), no console errors or failed requests.
 
 Right after 231 fish are added at once, they crowd the surface for a few seconds (57 fps, 30 slow frames in the first 5 s); measured again once they spread out. Not yet checked on a real phone.

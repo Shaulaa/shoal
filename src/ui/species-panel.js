@@ -146,5 +146,8 @@ export function createSpeciesPanel({ species, countOf, limitOf, onAdd, onRemove 
       live.textContent = message;
     },
     close: () => setOpen(false),
+    get open() {
+      return !body.hidden;
+    },
   };
 }

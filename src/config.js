@@ -22,9 +22,30 @@ export const config = {
   },
 
   renderer: {
-    // Upper bound for devicePixelRatio. Phase 7 will lower it adaptively on slow devices.
+    // Upper bound for devicePixelRatio; the adaptive quality levels below may cap it lower.
     maxPixelRatio: 2,
     exposure: 1,
+  },
+
+  // Adaptive quality (core/quality.js). When the frame rate stays low, the
+  // tank steps down one level at a time. Each level caps the pixel ratio, the
+  // share of dust and bubbles drawn, and the fish population as a share of
+  // each species' starting count (1 = the panel's full limits).
+  quality: {
+    adaptive: true,
+    minFps: 45, // average below this sheds detail…
+    climbFps: 57, // …and this high for `climbAfter` seconds tries the level above again
+    climbAfter: 20,
+    sampleSeconds: 2, // frame rate is averaged over windows this long
+    settleSeconds: 2.5, // ignored after the start, a level change or a return to the tab
+    minGain: 2, // fps a step down must win; two futile steps in a row are undone (battery-saver caps)
+    levels: [
+      { pixelRatio: 2, particles: 1, fish: 1 },
+      { pixelRatio: 1.5, particles: 1, fish: 1 },
+      { pixelRatio: 1.25, particles: 0.6, fish: 0.8 },
+      { pixelRatio: 1, particles: 0.4, fish: 0.6 },
+      { pixelRatio: 0.8, particles: 0.25, fish: 0.4 },
+    ],
   },
 
   water: {
@@ -172,6 +193,14 @@ export const config = {
     followMinDistance: 1.6, // …but never closer than this
     followSmoothing: 5, // how quickly the camera catches up with the fish (per second)
     transition: 1.1, // seconds for camera moves into and out of follow mode
+  },
+
+  // First-visit tips (ui/onboarding.js): feed, knock, follow. Shown once per browser.
+  onboarding: {
+    enabled: true,
+    delay: 1.2, // seconds after the tank appears before the first tip
+    stepSeconds: 10, // a tip nobody acts on moves on by itself after this long
+    gap: 0.8, // seconds between tips
   },
 
   audio: {

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12505c" />
+      <stop offset="1" stop-color="#05161c" />
+    </linearGradient>
+    <linearGradient id="fish" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1fa6c4" />
+      <stop offset="1" stop-color="#7ff0ff" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#water)" />
+  <path d="M21 32 7 21.5l3 10.5-3 10.5z" fill="url(#fish)" />
+  <path d="M18 32c6-9.5 13-13 21-13s14 5.5 17 13c-3 7.5-9 13-17 13s-15-3.5-21-13z" fill="url(#fish)" />
+  <path d="M21 30.2c6.5-1.1 13.5-1.4 20.5-.8" fill="none" stroke="#eafdff" stroke-width="2.6" stroke-linecap="round" opacity=".9" />
+  <circle cx="47.5" cy="28.5" r="2.6" fill="#05161c" />
+</svg>

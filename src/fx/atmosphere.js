@@ -84,5 +84,11 @@ export function createAtmosphere({ config, bounds, tank, fish }) {
 
     /** Keeps dust specks the right size on screen. */
     resize: dust.resize,
+
+    /** Share of dust and bubbles drawn (adaptive quality). */
+    setDetail(fraction) {
+      dust.setFraction(fraction);
+      bubbles.setFraction(fraction);
+    },
   };
 }

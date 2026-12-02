@@ -182,3 +182,32 @@ Simulation cost grows faster than linearly when every species is at its limit (d
 | 553 | 60 (vsync) | 0 of 299 | 7.1 / 8.5 ms | 5.5 ms | 9.2 ms |
 
 1280×720 and 390×844 (emulated) also hold 60. Note: the lil-gui panel's live readouts cost a few ms per frame on their own; earlier phases measured with it open, so those numbers are slightly pessimistic.
+
+## Phase 7: Polish and release (built, 2026-12-02; deploy pending)
+
+- **Loading screen**: static markup and inline styles in `index.html`, so it shows before any script loads (a small school of fish drifting over "Shoal · Filling the tank…"). Every shader is compiled up front with `renderer.compileAsync` (parallel where the browser supports it); the screen fades out after the first drawn frame. About 1.9 s from reload to gone on this laptop. If WebGL or start-up fails it gives way to the fallback message; without JavaScript a `<noscript>` message shows instead
+- **First-visit tips**: three in a row (feed, knock on the glass, follow a fish), each with a pulsing ring over the spot to tap: a point on the water surface, a point low on the front glass, and the fish that looks biggest on screen (tracked as it swims). A tip moves on when the visitor does it, in any order, or by itself after 10 s; tips pause while a fish is followed or the species panel is open. "Click" or "Tap" follows the pointer actually used. Skippable; shown once per browser (`localStorage`); replayable from the debug panel
+- **Adaptive quality** (`core/quality.js`, levels in `config.quality`): frame rate averaged over 2 s windows; below 45 fps for two windows (one if under 30) it steps down a level: pixel ratio 2 → 1.5 → 1.25 → 1 → 0.8, dust and bubbles 100 → 60 → 40 → 25 %, fish capped at 100 → 80 → 60 → 40 % of each species' starting count. Fish over the cap leave over about a second and return if the cap rises; the panel's limits follow the cap. After 20 s at 57+ fps it tries the level above again; a level that fails once isn't retried. Two step-downs in a row that don't raise the frame rate (a 30 fps battery-saver cap) are undone and adapting stops
+- **Meta**: description, canonical, Open Graph and Twitter card tags; `og:image` and `og:url` become absolute at build time from Vercel's `VERCEL_PROJECT_PRODUCTION_URL` (`vite.config.js`). Favicon (SVG + 16/32 px ICO, a fish with the Neon Dart stripe), 180 px Apple touch icon, 1200×630 Open Graph image (116 KB JPEG) captured from the tank itself
+- **Build**: three.js split into its own chunk (589 kB, 146 kB gzipped) so it stays cached across deploys; app chunk 191 kB (73 kB gzipped); debug chunk still loads only with `?debug`. `vercel.json` marks hashed `/assets/*` as immutable
+
+**Checks:**
+
+- Tips with real clicks at each ring: the picker reads surface → glass → fish at the ring centers, each action advances the tip; following a fish during tip 1 marks tip 3 done and hides the tips until back at the tank; Skip and finishing both persist across reloads
+- Touch (emulated phone, DPR 3, `hasTouch`): tips say "Tap", a finger tap on the surface ring drops 6 pellets, drawing buffer capped at 2× (780×1690); tips sit left of the sound button on narrow screens
+- Quality governor fed synthetic frame times (the real module): steady 60 → never changes; slow device (28/36/44/52/58 fps per level) → settles at level 3; level 2 holds 60 but level 1 only 42 → climbs once, drops back, never retries; constant 30 fps cap → two futile steps undone, back to level 0 and locked; 6 s slowdown at start → level 1, back to 0 after ~23 s; adapting switched off 30 s and on again → no false step
+- In the browser with CPU throttled 8× (DevTools): 60 → 30 fps; steps down to level 4 (129 fish, 113 dust specks, pixel ratio 0.8) and recovers to 46–47 fps; unthrottled, it climbs back one level about every 24 s
+- Tips hold while the species panel is open (12 s open, longer than a tip's 10 s: hidden, clock stopped; the same tip returns on close)
+- WebGL unavailable (`getContext` stubbed to null): loading screen removed, fallback message shown. JavaScript off: the `<noscript>` message shows and the loading screen stays hidden
+- No console errors or warnings in the production preview
+
+**FPS** (production build, debug overlays hidden, daytime, 5 s):
+
+| Viewport | Fish | Avg FPS | Frames > 20 ms | CPU per frame (median / p95) | Quality level |
+| --- | --- | --- | --- | --- | --- |
+| 1920×1080 | 322 | 60 (vsync) | 0 of 299 | 4.4 / 6.0 ms | 0 |
+| 1920×1080 | 553 | 60 (vsync) | 0 of 299 | 6.6–7.7 / 8.3–10 ms | 0 |
+| 390×844 @2× (emulated) | 322 | 60 (vsync) | 0 of 299 | not measured | 0 |
+| 390×844 @2× (emulated) | 553 | 60 (vsync) | 0 of 299 | not measured | 0 |
+
+Right after 231 fish are added at once, they crowd the surface for a few seconds (57 fps, 30 slow frames in the first 5 s); measured again once they spread out. Not yet checked on a real phone.

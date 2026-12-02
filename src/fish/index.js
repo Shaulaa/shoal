@@ -71,6 +71,35 @@ export function createFish({ config, bounds, tank }) {
   /** The school a global fish index belongs to. */
   const schoolOf = (index) => schools.find((s) => index >= s.offset && index < s.offset + s.capacity);
 
+  // Population: how many of each species the visitor wants (the starting
+  // counts, then the panel), capped by what this device can afford
+  // (adaptive quality sets `budget`). Fish above the cap leave a few per
+  // frame rather than all at once, and come back if the cap rises again.
+  const wanted = schools.map((school) => school.count);
+  let budget = 1;
+  const capOf = (s) => {
+    const { capacity, species } = schools[s];
+    return budget >= 1 ? capacity : Math.min(capacity, Math.max(1, Math.round(species.count * budget)));
+  };
+  /** @type {Set<(removed: number[]) => void>} */
+  const countListeners = new Set();
+
+  function rebalance(dt) {
+    let changed = false;
+    /** @type {number[]} */
+    const removed = [];
+    schools.forEach((school, s) => {
+      const gap = Math.min(wanted[s], capOf(s)) - school.count;
+      if (gap === 0) return;
+      // ~3 per second exponential approach: big gaps close within a second or so.
+      const step = Math.max(1, Math.round(Math.abs(gap) * Math.min(1, dt * 3)));
+      if (gap < 0) removed.push(...school.remove(step));
+      else school.add(Math.min(step, gap));
+      changed = true;
+    });
+    if (changed) for (const listener of countListeners) listener(removed);
+  }
+
   return {
     group,
     schools,
@@ -82,24 +111,59 @@ export function createFish({ config, bounds, tank }) {
 
     /** @param {number} dt seconds */
     update(dt) {
+      rebalance(dt);
       const simDt = dt * config.sim.timeScale;
       boids.update(simDt);
       food.update(simDt);
       for (const school of schools) school.update(simDt);
     },
 
-    /** Fish of species `s` in the tank, and how many it may hold. */
+    /** Fish of species `s` in the tank, and how many it may hold on this device. */
     countOf: (s) => schools[s].count,
-    limitOf: (s) => schools[s].capacity,
+    limitOf: capOf,
     get total() {
       return schools.reduce((sum, school) => sum + school.count, 0);
     },
 
     /** Drops up to `n` fish of species `s` in through the surface; returns the entry points. */
-    add: (s, n) => schools[s].add(n),
+    add(s, n) {
+      const school = schools[s];
+      const entries = school.add(Math.max(0, Math.min(n, capOf(s) - school.count)));
+      wanted[s] = Math.max(wanted[s], school.count);
+      return entries;
+    },
 
     /** Takes up to `n` fish of species `s` out; returns their global indices. */
-    remove: (s, n) => schools[s].remove(n),
+    remove(s, n) {
+      const removed = schools[s].remove(n);
+      wanted[s] = schools[s].count;
+      return removed;
+    },
+
+    /**
+     * Share of each species' starting count this device can afford
+     * (1 = the full limits). Counts drift to the new caps over a second or so.
+     */
+    setBudget(fraction) {
+      budget = fraction;
+    },
+
+    /**
+     * Calls `listener(removedIndices)` whenever the budget adds or removes fish
+     * (not for add/remove calls, whose callers know already).
+     *
+     * @returns {() => void} unsubscribe
+     */
+    onCountsChange(listener) {
+      countListeners.add(listener);
+      return () => countListeners.delete(listener);
+    },
+
+    /** Whether global index `index` is a fish currently in the tank. */
+    isActive(index) {
+      const school = schoolOf(index);
+      return Boolean(school) && index - school.offset < school.count;
+    },
 
     /** 0 day … 1 night: schools huddle and slow down, some species glow. */
     setNight(night) {

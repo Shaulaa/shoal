@@ -29,6 +29,9 @@ export function createInteractions({ canvas, cameraRig, bounds, tank, fish, conf
   const sounds = createSounds(config.audio);
   const card = createFishCard({ onClose: () => stopFollowing() });
   let followed = -1;
+  /** @type {Set<(action: 'feed' | 'knock' | 'follow') => void>} */
+  const actionListeners = new Set();
+  const report = (action) => actionListeners.forEach((listener) => listener(action));
 
   function startFollowing(index) {
     if (followed >= 0) fish.highlight(followed, false);
@@ -89,9 +92,16 @@ export function createInteractions({ canvas, cameraRig, bounds, tank, fish, conf
       return;
     }
 
-    if (hit.type === 'fish') startFollowing(hit.index);
-    else if (hit.type === 'surface') feed(hit.point);
-    else if (hit.type === 'glass') knock(hit.point, hit.normal);
+    if (hit.type === 'fish') {
+      startFollowing(hit.index);
+      report('follow');
+    } else if (hit.type === 'surface') {
+      feed(hit.point);
+      report('feed');
+    } else if (hit.type === 'glass') {
+      knock(hit.point, hit.normal);
+      report('knock');
+    }
   });
 
   // Desktop affordance: a pointer cursor over anything tappable.
@@ -130,6 +140,22 @@ export function createInteractions({ canvas, cameraRig, bounds, tank, fish, conf
     forget,
     follow: startFollowing,
     unfollow: stopFollowing,
+
+    /** Whether the camera is following a fish. */
+    get following() {
+      return followed >= 0;
+    },
+
+    /**
+     * Calls `listener(action)` when the visitor feeds, knocks or starts following
+     * a fish by tapping (not for the programmatic calls above).
+     *
+     * @returns {() => void} unsubscribe
+     */
+    onAction(listener) {
+      actionListeners.add(listener);
+      return () => actionListeners.delete(listener);
+    },
 
     /** @param {number} dt seconds */
     update(dt) {

@@ -4,13 +4,17 @@ import { createAmbience } from './audio/ambience.js';
 import { config } from './config.js';
 import { createCameraRig } from './core/camera.js';
 import { createLoop } from './core/loop.js';
+import { createQuality } from './core/quality.js';
 import { applyViewportSize, createRenderer } from './core/renderer.js';
 import { observeResize } from './core/resize.js';
 import { createFish } from './fish/index.js';
 import { createAtmosphere } from './fx/atmosphere.js';
+import { createHintTargets } from './interact/hint-targets.js';
 import { createInteractions } from './interact/index.js';
 import { createTankBounds } from './tank/bounds.js';
 import { createTank } from './tank/index.js';
+import { dismissLoader } from './ui/loader.js';
+import { createOnboarding } from './ui/onboarding.js';
 import { createSoundToggle } from './ui/sound-toggle.js';
 import { createSpeciesPanel } from './ui/species-panel.js';
 import './styles.css';
@@ -20,9 +24,10 @@ const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('scene'
 function showFallback() {
   canvas.hidden = true;
   document.getElementById('fallback').hidden = false;
+  dismissLoader();
 }
 
-function start() {
+async function start() {
   let renderer;
   try {
     renderer = createRenderer(canvas, {
@@ -97,9 +102,27 @@ function start() {
     },
   });
 
+  // First-visit tips, each with a ring marking where to tap.
+  const hintTargets = createHintTargets({ bounds, tank, fish, camera: cameraRig.camera });
+  const onboarding = createOnboarding({
+    camera: cameraRig.camera,
+    canvas,
+    settings: config.onboarding,
+    steps: [
+      { id: 'feed', text: (verb) => `${verb} the water's surface to feed the fish`, target: hintTargets.feed },
+      { id: 'knock', text: (verb) => `${verb} the glass and watch them scatter`, target: hintTargets.knock },
+      { id: 'follow', text: (verb) => `${verb} a fish to follow it around`, target: hintTargets.follow },
+    ],
+  });
+  interactions.onAction((action) => onboarding.complete(action));
+  loop.on('update', (dt) => onboarding.update(dt, interactions.following || panel.open));
+
+  // Adaptive quality: slow devices trade resolution, then particles and fish, for frame rate.
+  let qualityLevel = config.quality.levels[0];
   let viewport = { width: canvas.clientWidth, height: canvas.clientHeight };
   const refreshViewport = () => {
-    applyViewportSize(renderer, { ...viewport, maxPixelRatio: config.renderer.maxPixelRatio });
+    const maxPixelRatio = Math.min(config.renderer.maxPixelRatio, qualityLevel.pixelRatio);
+    applyViewportSize(renderer, { ...viewport, maxPixelRatio });
     cameraRig.setAspect(viewport.width / viewport.height);
     atmosphere.resize(renderer.domElement.height, cameraRig.camera.fov);
   };
@@ -108,14 +131,59 @@ function start() {
     refreshViewport();
   });
 
+  const quality = createQuality({
+    settings: config.quality,
+    onChange(level) {
+      qualityLevel = level;
+      refreshViewport();
+      atmosphere.setDetail(level.particles);
+      fish.setBudget(level.fish);
+    },
+  });
+  loop.on('frameEnd', () => quality.sample());
+  // The budget trims (or regrows) schools gradually; keep the panel and the follow camera in step.
+  fish.onCountsChange((removed) => {
+    interactions.forget(removed);
+    panel.refresh();
+  });
+
+  // Compile every shader up front (in parallel where the browser supports it)
+  // so the tank doesn't open on a frozen frame.
+  try {
+    await renderer.compileAsync(scene, cameraRig.camera);
+  } catch (error) {
+    console.warn('Shoal: shaders will compile on first use instead.', error);
+  }
+
+  const offFirstFrame = loop.on('frameEnd', () => {
+    offFirstFrame();
+    quality.start();
+    dismissLoader().then(() => onboarding.start());
+  });
   loop.start();
 
   // Debug tooling (lil-gui, stats.js) lives in its own chunk, fetched only with ?debug.
   if (new URLSearchParams(window.location.search).has('debug')) {
     import('./core/debug.js').then(({ setupDebug }) =>
-      setupDebug({ renderer, scene, loop, cameraRig, tank, fish, interactions, atmosphere, config, refreshViewport }),
+      setupDebug({
+        renderer,
+        scene,
+        loop,
+        cameraRig,
+        tank,
+        fish,
+        interactions,
+        atmosphere,
+        quality,
+        onboarding,
+        config,
+        refreshViewport,
+      }),
     );
   }
 }
 
-start();
+start().catch((error) => {
+  console.error('Shoal: the aquarium failed to start.', error);
+  showFallback();
+});

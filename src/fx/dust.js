@@ -57,6 +57,10 @@ export function createDust({ bounds, water, settings, random }) {
     setBrightness(value) {
       uniforms.uDustBrightness.value = value;
     },
+    /** Draws only this share of the specks (they're in random order, so any prefix is an even spread). */
+    setFraction(fraction) {
+      geometry.setDrawRange(0, Math.round(count * fraction));
+    },
     /**
      * Keeps mote sizes in world units: call when the viewport or FOV changes.
      *

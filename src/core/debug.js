@@ -19,11 +19,26 @@ const FPS_WINDOW_MS = 2000;
  *   fish: ReturnType<typeof import('../fish/index.js').createFish>,
  *   interactions: ReturnType<typeof import('../interact/index.js').createInteractions>,
  *   atmosphere: ReturnType<typeof import('../fx/atmosphere.js').createAtmosphere>,
+ *   quality: ReturnType<typeof import('./quality.js').createQuality>,
+ *   onboarding: ReturnType<typeof import('../ui/onboarding.js').createOnboarding>,
  *   config: typeof import('../config.js').config,
  *   refreshViewport: () => void,
  * }} deps
  */
-export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, interactions, atmosphere, config, refreshViewport }) {
+export function setupDebug({
+  renderer,
+  scene,
+  loop,
+  cameraRig,
+  tank,
+  fish,
+  interactions,
+  atmosphere,
+  quality,
+  onboarding,
+  config,
+  refreshViewport,
+}) {
   const stats = new Stats();
   stats.dom.classList.add('debug-stats');
   document.body.appendChild(stats.dom);
@@ -70,6 +85,20 @@ export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, inter
     .add(config.renderer, 'maxPixelRatio', 0.5, 3, 0.25)
     .name('max pixel ratio')
     .onChange(refreshViewport);
+
+  // Adaptive quality: what it decided, and a way to pin a level by hand.
+  const qualityView = {
+    get level() {
+      return `${quality.level}${quality.locked ? ' (locked)' : ''}`;
+    },
+    pin: quality.level,
+  };
+  perfFolder.add(qualityView, 'level').name('quality level').listen().disable();
+  perfFolder.add(config.quality, 'adaptive').name('adaptive quality').listen();
+  perfFolder
+    .add(qualityView, 'pin', Object.fromEntries(config.quality.levels.map((_, i) => [`${i}`, i])))
+    .name('pin level')
+    .onChange((index) => quality.force(index));
 
   const cam = config.camera;
   const camFolder = gui.addFolder('Camera');
@@ -138,11 +167,11 @@ export function setupDebug({ renderer, scene, loop, cameraRig, tank, fish, inter
   sceneFolder.close();
 
   addFishFolder(gui, fish, config, scene);
-  addInteractionFolder(gui, config);
+  addInteractionFolder(gui, config, onboarding);
   addAtmosphereFolder(gui, config, atmosphere, tank);
 
   // Handle for poking at the scene from the browser console (debug mode only).
-  window.shoal = { renderer, scene, loop, cameraRig, tank, fish, interactions, atmosphere, config };
+  window.shoal = { renderer, scene, loop, cameraRig, tank, fish, interactions, atmosphere, quality, onboarding, config };
 
   return { gui, stats };
 }
@@ -249,9 +278,10 @@ function addAtmosphereFolder(gui, config, atmosphere, tank) {
   folder.close();
 }
 
-/** Food, knocks, follow camera and sound. Values are read live where they're used. */
-function addInteractionFolder(gui, config) {
+/** Food, knocks, follow camera, sound and tips. Values are read live where they're used. */
+function addInteractionFolder(gui, config, onboarding) {
   const folder = gui.addFolder('Interaction');
+  folder.add(onboarding, 'restart').name('replay first-visit tips');
   const food = folder.addFolder('Food');
   food.add(config.food, 'pelletsPerDrop', 1, 20, 1).name('pellets per tap');
   food.add(config.food, 'spread', 0, 1.5, 0.05);

@@ -185,7 +185,7 @@ Simulation cost grows faster than linearly when every species is at its limit (d
 
 ## Phase 7: Polish and release (done, 2026-12-02)
 
-**Live: https://shoal-khaki.vercel.app** (Vercel project `shoal`, linked to GitHub: every push to `main` deploys to production)
+**Live: https://shoal-reef.vercel.app** (Vercel project `shoal`, linked to GitHub: every push to `main` deploys to production; the `SITE_URL` project variable sets the origin used in canonical and Open Graph tags)
 
 - **Loading screen**: static markup and inline styles in `index.html`, so it shows before any script loads (a small school of fish drifting over "Shoal · Filling the tank…"). Every shader is compiled up front with `renderer.compileAsync` (parallel where the browser supports it); the screen fades out after the first drawn frame. About 1.9 s from reload to gone on this laptop. If WebGL or start-up fails it gives way to the fallback message; without JavaScript a `<noscript>` message shows instead
 - **First-visit tips**: three in a row (feed, knock on the glass, follow a fish), each with a pulsing ring over the spot to tap: a point on the water surface, a point low on the front glass, and the fish that looks biggest on screen (tracked as it swims). A tip moves on when the visitor does it, in any order, or by itself after 10 s; tips pause while a fish is followed or the species panel is open. "Click" or "Tap" follows the pointer actually used. Skippable; shown once per browser (`localStorage`); replayable from the debug panel
